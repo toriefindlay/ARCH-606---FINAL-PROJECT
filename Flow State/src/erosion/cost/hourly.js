@@ -9,6 +9,13 @@
 //     the breeze can keep people comfortable. Its indoor temperature is judged against ASHRAE 55's adaptive comfort limit, raised by the air speed
 //     people feel on each floor. On each working hour, the reference's cooling is saved for the part of the floor that is comfortable this way.
 //
+// Humidity and night cooling (step 5): the reference also pays to dry the air (the moisture of the fresh air and of people); the tunnel building's
+// humidity follows the outside air's, and a working hour too humid inside saves nothing. The tunnels also open at night when outside is cooler, which
+// cools the thermal mass for the next day; running the year again with them shut at night measures what that is worth.
+//
+// Checking (step 6): the cooling need and the airflow can be scaled by factors found by comparing with a full simulation (calib), and every hour can be
+// exported (record) for that comparison. See VALIDATION.md and tests/hourly-checks.html.
+//
 // The airflow (step 3): the 10 m wind is brought to each floor's height with the ASHRAE wind profile for the site's terrain; the tunnels' wind-driven
 // flow is the potential flow, capped by an estimate from the pressure difference across the openings; and air rising through tunnels that link floors
 // (the stack effect) adds to it, combined as sqrt(wind^2 + stack^2).
@@ -23,7 +30,16 @@ export const HOURLY = {
   cp: 1005, // J/(kg K), air
   cd: 0.6, // discharge coefficient of the openings
   occupied: [8, 18], // local solar hours when people are in
+  setRH: 0.5, // the reference keeps the air at this relative humidity at the setpoint (about 0.0105 kg of water per kg of dry air at 26 °C)
+  humidMax: 0.012, // kg/kg: above this humidity inside (a dew point of about 17 °C) people need the air dried, so no air conditioning is saved
+  hfg: 2.45e6, // J/kg: heat to condense water out of the air
 };
+
+// Humidity ratio (kg of water per kg of dry air) at sea-level pressure from the dew point (°C), by the Magnus formula for the vapour pressure.
+const vapour = (t) => 610.94 * Math.exp((17.625 * t) / (t + 243.04)); // Pa, saturated over water
+export const humidityRatio = (dewPoint) => { const p = vapour(dewPoint); return (0.622 * p) / (101325 - p); };
+// ...and from a temperature and relative humidity (0 to 1).
+export const humidityRatioAt = (t, rh) => { const p = rh * vapour(t); return (0.622 * p) / (101325 - p); };
 
 // The building fabric and its use (a typical modern office).
 export const ENVELOPE = {
@@ -35,6 +51,7 @@ export const ENVELOPE = {
   absorb: 0.6, rse: 0.04, // sun absorbed on opaque walls and roof, and their outer surface resistance (m2 K/W)
   groundRefl: 0.2, // albedo of the ground, for the sun reflected onto walls
   gainsOn: 20, gainsOff: 2, // W/m2 of floor from people, lights and equipment, in and out of working hours
+  latentOn: 4, // W/m2 of floor on working hours: the moisture people give off (as the heat to condense it)
   freshAir: 0.0005, // m3/s per m2 of floor on working hours (about 0.5 l/s/m2)
   infiltration: 0.2, // air changes an hour through the fabric
   cm: 165000, // J/K per m2 of floor: thermal mass (ISO 13790 "medium")
@@ -254,27 +271,42 @@ function cooledStep(z, tmPrev, te, phiInt, phiSol, hve, set) {
 // thanks to the air speed), saved (both); peak (W, the reference's largest hour); open (hours a year the tunnels are open); flow (their mean airflow
 // when open, m3/s); and per storey { occupied, still, breeze, cold }: working hours, those comfortable without air conditioning in still air, the
 // share-weighted hours the breeze adds, and those too cold (heating is not modelled).
-export function simulateYear({ weather, lat, lon, env, dirs, stack, heights, a = HOURLY, E = ENVELOPE }) {
+//   nightVent: false keeps the tunnels shut outside working hours (to measure what cooling the structure at night is worth);
+//   calib: { need, air }: multipliers on the cooling the building needs and on the tunnels' airflow, set after checking against another tool (step 6);
+//   record: true also returns `hours`, one row an hour (see HOUR_COLUMNS), for export.
+// Also returns sensible and latent (kWh, the reference's cooling split into heat and moisture) and per storey `humid`: working hours too humid.
+export const HOUR_COLUMNS = ["hour", "local_solar_hour", "outside_C", "dew_point_C", "wind_10m_ms", "wind_from_deg", "ghi_Wm2", "dni_Wm2", "dhi_Wm2",
+  "ref_sensible_W", "ref_latent_W", "tunnels_open", "tunnel_air_m3s", "free_air_C", "free_operative_C", "free_humidity_kgkg", "comfort_limit_C", "comfortable_share", "saved_kWh"];
+
+export function simulateYear({ weather, lat, lon, env, dirs, stack, heights, nightVent = true, calib = { need: 1, air: 1 }, record = false, a = HOURLY, E = ENVELOPE }) {
   const { temp, speed, dir } = weather;
-  const ghi = weather.ghi ?? [], dhi = weather.dhi ?? [], dni = weather.dni ?? [];
+  const ghi = weather.ghi ?? [], dhi = weather.dhi ?? [], dni = weather.dni ?? [], dew = weather.dew ?? [];
   const n = temp.length, tpma = prevailingMeans(temp);
   const z = zoneOf(env, E);
   const storeys = dirs[0].floors.length;
   const weights = dirs[0].floors.map((f) => f.total), wsum = weights.reduce((s, w) => s + w, 0) || 1;
   const shift = lon / 15; // hours: local solar time = GMT + longitude / 15
-  const hInf = (a.rho * a.cp * E.infiltration * env.volume) / 3600, hFresh = a.rho * a.cp * E.freshAir * z.Af;
+  const qInf = (E.infiltration * env.volume) / 3600, qFresh = E.freshAir * z.Af; // m3/s
+  const hInf = a.rho * a.cp * qInf, hFresh = a.rho * a.cp * qFresh;
+  const wSet = humidityRatioAt(a.setpoint, a.setRH), moisture = (E.latentOn * z.Af) / a.hfg; // kg/s of water from people on working hours
+  const kNeed = calib.need ?? 1, kAir = calib.air ?? 1;
   const firstT = temp.find((t) => t != null) ?? 20;
   let tmRef = firstT + 2, tmFree = firstT + 2, tairFree = firstT + 2, tePrev = firstT;
   let out = null;
 
   for (let pass = 0; pass < 2; pass++) { // (the first pass only warms the building up to a realistic start)
-    out = { load: 0, vent: 0, breeze: 0, saved: 0, peak: 0, open: 0, flow: 0, comfort: Array.from({ length: storeys }, () => ({ occupied: 0, still: 0, breeze: 0, cold: 0 })) };
+    out = {
+      load: 0, sensible: 0, latent: 0, vent: 0, breeze: 0, saved: 0, peak: 0, open: 0, openNight: 0, flow: 0,
+      comfort: Array.from({ length: storeys }, () => ({ occupied: 0, still: 0, breeze: 0, cold: 0, humid: 0 })),
+      hours: record && pass === 1 ? [] : null,
+    };
     for (let i = 0; i < n; i++) {
       const te = temp[i] ?? tePrev;
       tePrev = te;
       const U = speed[i] ?? 0, from = dir[i] ?? 0;
       const local = ((((i % 24) + shift) % 24) + 24) % 24;
       const occ = local >= a.occupied[0] && local < a.occupied[1];
+      const wOut = dew[i] != null ? humidityRatio(dew[i]) : null; // (no humidity data: humidity is left out)
 
       // sun: radiation is the mean of the hour before the time stamp, so the sun is placed at the middle of that hour
       let phiSol = 0;
@@ -293,16 +325,21 @@ export function simulateYear({ weather, lat, lon, env, dirs, stack, heights, a =
       }
       const phiInt = z.Af * (occ ? E.gainsOn : E.gainsOff);
 
-      // the reference: sealed, cooled to the setpoint on working hours
+      // the reference: sealed, cooled to the setpoint on working hours, and dried: the moisture brought in by the fresh air and leaks
+      // (above the setpoint's humidity) and given off by people is condensed out by the air conditioning
       const ref = cooledStep(z, tmRef, te, phiInt, phiSol, hInf + (occ ? hFresh : 0), occ ? a.setpoint : 999);
       tmRef = ref.tmT;
-      const needKWh = ref.need / 1000;
+      const latentW = occ ? Math.max(0, a.rho * (qInf + qFresh) * a.hfg * ((wOut ?? wSet) - wSet)) + E.latentOn * z.Af : 0;
+      const needW = (ref.need + latentW) * kNeed;
+      const needKWh = needW / 1000;
       out.load += needKWh;
-      out.peak = Math.max(out.peak, ref.need);
+      out.sensible += (ref.need * kNeed) / 1000;
+      out.latent += (latentW * kNeed) / 1000;
+      out.peak = Math.max(out.peak, needW);
 
       // the tunnel building, no air conditioning: are the tunnels open this hour, and how much air do they pass?
       const upper = adaptiveUpper(tpma[Math.floor(i / 24)] ?? 20);
-      const coolUseful = te < tairFree - a.minDelta && tairFree > a.ventMinIndoor;
+      const coolUseful = (occ || nightVent) && te < tairFree - a.minDelta && tairFree > a.ventMinIndoor;
       const breezeUseful = occ && te <= upper + MAX_BONUS;
       const open = coolUseful || breezeUseful;
       const x = (((from % 360) + 360) % 360) / 45, i0 = Math.floor(x) % 8, i1 = (i0 + 1) % 8, f = x - Math.floor(x);
@@ -310,33 +347,44 @@ export function simulateYear({ weather, lat, lon, env, dirs, stack, heights, a =
       if (open) {
         let qw = 0;
         for (let s = 0; s < storeys; s++) qw += U * heights[s] * (dirs[i0].perStorey[s] * (1 - f) + dirs[i1].perStorey[s] * f);
-        Q = Math.hypot(qw, stackFlow(stack, tairFree, te, a));
+        Q = Math.hypot(qw, stackFlow(stack, tairFree, te, a)) * kAir;
         out.open++;
+        if (!occ) out.openNight++;
         out.flow += Q;
       }
-      const free = step(z, tmFree, te, phiInt, phiSol, hInf + (occ ? hFresh : 0) + a.rho * a.cp * Q, 0);
+      const qAll = qInf + (occ ? qFresh : 0) + Q; // m3/s of outside air through the building this hour
+      const free = step(z, tmFree, te, phiInt, phiSol, a.rho * a.cp * qAll, 0);
       tmFree = free.tmT;
       tairFree = free.tair;
+      // the humidity inside: the outside air's, plus what people give off, carried away by the air passing through
+      const wIn = wOut == null ? null : wOut + (occ ? moisture : 0) / (a.rho * qAll);
 
-      if (!occ) continue;
-      const dT = free.top - upper, cold = free.top < upper - 7; // (the 80% band is 7 K wide: below it, it is heating that is wanted)
-      const need = dT <= 0 ? 0 : free.top > 25 ? requiredSpeed(dT) : Infinity;
-      let comfortable = 0; // area-weighted share of the floor that needs no cooling
-      for (let s = 0; s < storeys; s++) {
-        const c = out.comfort[s];
-        c.occupied++;
-        let share = 0;
-        if (need === 0) { share = 1; if (cold) c.cold++; else c.still++; }
-        else if (open && need < Infinity && U * heights[s] > 0.1) {
-          const rel = need / (U * heights[s]);
-          share = shareAtLeast(dirs[i0].floors[s], rel) * (1 - f) + shareAtLeast(dirs[i1].floors[s], rel) * f;
-          c.breeze += share;
+      let comfortable = 0; // area-weighted share of the floor that needs no air conditioning
+      if (occ) {
+        const humid = wIn != null && wIn > a.humidMax; // too humid: the air conditioning is needed to dry the air, whatever the temperature
+        const dT = free.top - upper, cold = free.top < upper - 7; // (the 80% band is 7 K wide: below it, it is heating that is wanted)
+        const need = dT <= 0 ? 0 : free.top > 25 ? requiredSpeed(dT) : Infinity;
+        for (let s = 0; s < storeys; s++) {
+          const c = out.comfort[s];
+          c.occupied++;
+          let share = 0;
+          if (humid) c.humid++;
+          else if (need === 0) { share = 1; if (cold) c.cold++; else c.still++; }
+          else if (open && need < Infinity && U * heights[s] * kAir > 0.1) {
+            const rel = need / (U * heights[s] * kAir);
+            share = shareAtLeast(dirs[i0].floors[s], rel) * (1 - f) + shareAtLeast(dirs[i1].floors[s], rel) * f;
+            c.breeze += share;
+          }
+          comfortable += (share * weights[s]) / wsum;
         }
-        comfortable += (share * weights[s]) / wsum;
+        const savedKWh = needKWh * comfortable;
+        out.saved += savedKWh;
+        if (need === 0) out.vent += savedKWh; else out.breeze += savedKWh;
       }
-      const savedKWh = needKWh * comfortable;
-      out.saved += savedKWh;
-      if (need === 0) out.vent += savedKWh; else out.breeze += savedKWh;
+      if (out.hours) {
+        out.hours.push([i, +local.toFixed(2), +te.toFixed(2), dew[i] ?? "", U, from, G, dni[i] ?? "", dhi[i] ?? "", Math.round(ref.need * kNeed), Math.round(latentW * kNeed), open ? 1 : 0,
+          +Q.toFixed(3), +free.tair.toFixed(2), +free.top.toFixed(2), wIn == null ? "" : +wIn.toFixed(5), +upper.toFixed(2), +comfortable.toFixed(3), +(needKWh * comfortable).toFixed(3)]);
+      }
     }
   }
   out.flow = out.open ? out.flow / out.open : 0;

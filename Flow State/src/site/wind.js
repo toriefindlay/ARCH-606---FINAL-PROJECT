@@ -46,7 +46,7 @@ async function fetchWind(lat, lon) {
   const y = new Date().getFullYear() - 1; // last full year of reanalysis data
   const url =
     `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}` +
-    `&start_date=${y}-01-01&end_date=${y}-12-31&hourly=wind_speed_10m,wind_direction_10m,temperature_2m,shortwave_radiation,diffuse_radiation,direct_normal_irradiance&wind_speed_unit=ms&timezone=GMT`;
+    `&start_date=${y}-01-01&end_date=${y}-12-31&hourly=wind_speed_10m,wind_direction_10m,temperature_2m,dew_point_2m,shortwave_radiation,diffuse_radiation,direct_normal_irradiance&wind_speed_unit=ms&timezone=GMT`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Wind service responded ${res.status}`);
   const j = await res.json();
@@ -55,6 +55,7 @@ async function fetchWind(lat, lon) {
     dir: j.hourly.wind_direction_10m,
     temp: j.hourly.temperature_2m, // °C, 2 m: what "the warmest times of year" is measured by
     // W/m2, the mean over the hour before each time stamp: global horizontal, its diffuse part, and direct normal (for the cooling estimate, erosion/cost)
+    dew: j.hourly.dew_point_2m ?? null, // °C, 2 m: for the humidity in the cooling estimate
     ghi: j.hourly.shortwave_radiation ?? null,
     dhi: j.hourly.diffuse_radiation ?? null,
     dni: j.hourly.direct_normal_irradiance ?? null,
@@ -168,7 +169,7 @@ export function getWarmWind() {
   return windState.warm;
 }
 
-// The year of hourly data as loaded: { speed, dir, temp, ghi, dhi, dni, month, year }, hour 0 = 1 January 00:00 GMT, one entry an hour (values may be null).
+// The year of hourly data as loaded: { speed, dir, temp, dew, ghi, dhi, dni, month, year }, hour 0 = 1 January 00:00 GMT, one entry an hour (values may be null).
 // Null until the wind data has loaded. See erosion/cost (the hourly cooling estimate).
 export const getHourlyWeather = () => windState?.raw ?? null;
 

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow State: cooling model checks</title>
+<style>
+  body { font: 14px/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1d1d1b; background: #eceae4; margin: 0; padding: 24px; }
+  h1 { font-weight: 500; font-size: 24px; margin: 0 0 4px; }
+  p { max-width: 70ch; color: #6d6b64; }
+  table { border-collapse: collapse; width: 100%; max-width: 1100px; background: #fbfaf7; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #d3d0c6; vertical-align: top; }
+  th { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #6d6b64; font-weight: 500; }
+  td.r { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+  .pass { color: #2f7d32; font-weight: 600; } .fail { color: #b3261e; font-weight: 600; }
+  #summary { font-size: 16px; margin: 12px 0 16px; }
+</style>
+</head>
+<body>
+<h1>Cooling model checks</h1>
+<p>Checks src/erosion/cost/hourly.js against hand calculations, published values (ASHRAE, ISO 13790, psychrometric tables) and an independent steady-state solution of the 5R1C network. Open it through the same local server as the app (e.g. http://127.0.0.1:8000/tests/hourly-checks.html). These check the arithmetic, not the physics: see VALIDATION.md for checking against a full simulation.</p>
+<div id="summary">Running…</div>
+<table><thead><tr><th>Check</th><th>Expected</th><th>Got</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<script type="module">
+import * as H from "../src/erosion/cost/hourly.js";
+
+const rows = document.getElementById("rows");
+let passed = 0, failed = 0;
+const fmt = (v) => (typeof v === "number" ? (Math.abs(v) >= 1000 ? v.toFixed(0) : +v.toPrecision(5)) : String(v));
+function check(name, expected, got, ok) {
+  ok ? passed++ : failed++;
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td>${name}</td><td class="r">${fmt(expected)}</td><td class="r">${fmt(got)}</td><td class="${ok ? "pass" : "fail"}">${ok ? "pass" : "FAIL"}</td>`;
+  rows.appendChild(tr);
+}
+const near = (name, expected, got, tol) => check(name, expected, got, Math.abs(got - expected) <= tol);
+const rel = (name, expected, got, r) => check(name, expected, got, Math.abs(got - expected) <= r * Math.abs(expected));
+
+try {
+  // --- wind profile (ASHRAE Fundamentals, ch. 24: factor at 10 m over open country = 1; suburb 0.72, city 0.45)
+  const T = (name) => H.TERRAIN.find((t) => t.name === name);
+  near("Wind profile: open country at 10 m", 1, H.heightFactor(10, T("open country")), 1e-9);
+  near("Wind profile: suburban at 10 m", 0.717, H.heightFactor(10, T("urban or suburban")), 0.002);
+  near("Wind profile: city centre at 10 m", 0.448, H.heightFactor(10, T("city centre")), 0.002);
+  check("Terrain from building cover 5% / 20% / 40%", "open | suburban | city", [0.05, 0.2, 0.4].map((c) => H.terrainOf(c).name).join(" | "),
+    H.terrainOf(0.05).name === "open country" && H.terrainOf(0.2).name === "urban or suburban" && H.terrainOf(0.4).name === "city centre");
+
+  // --- psychrometrics (tables: dew point 17 °C -> 0.0121 kg/kg; 26 °C at 50% -> 0.0105 kg/kg)
+  near("Humidity ratio at a 17 °C dew point", 0.0121, H.humidityRatio(17), 0.0002);
+  near("Humidity ratio at 26 °C, 50%", 0.0105, H.humidityRatioAt(26, 0.5), 0.0002);
+
+  // --- adaptive comfort (ASHRAE 55: upper 80% limit = 0.31 Tpma + 21.3; air speed 0.6/0.9/1.2 m/s -> +1.2/1.8/2.2 K)
+  near("Adaptive upper limit at a 25 °C prevailing mean", 29.05, H.adaptiveUpper(25), 1e-9);
+  near("Adaptive limit clamps below 10 °C", H.adaptiveUpper(10), H.adaptiveUpper(2), 1e-9);
+  near("Air speed for +1.2 K", 0.6, H.requiredSpeed(1.2), 1e-9);
+  near("Air speed for +1.8 K", 0.9, H.requiredSpeed(1.8), 1e-9);
+  near("Air speed for +2.2 K", 1.2, H.requiredSpeed(2.2), 1e-9);
+  check("No air speed allowed for is enough for +2.5 K", "Infinity", H.requiredSpeed(2.5), H.requiredSpeed(2.5) === Infinity);
+
+  // --- a 30 x 20 m box of 4 storeys
+  const ST = 4.2672, box = { x0: -15, x1: 15, z0: -10, z1: 10 };
+  const env = H.envelopeOf((x, z) => (Math.abs(x) < 15 && Math.abs(z) < 10 ? 4 * ST : 0), box, ST, 4);
+  near("Envelope: floor area", 2400, env.floorArea, 1e-9);
+  near("Envelope: roof", 600, env.roof, 1e-9);
+  near("Envelope: north wall", 30 * 4 * ST, env.walls.N, 1e-6);
+  near("Envelope: east wall", 20 * 4 * ST, env.walls.E, 1e-6);
+
+  // --- tunnel airflow
+  const nW = { x: -15, y: 2, z: 0, wall: true }, nE = { x: 15, y: 2, z: 0, wall: true }, nA = { x: 0, y: 2, z: 0, wall: false }, nTop = { x: 0, y: 15, z: -10, wall: true };
+  const nodes = [nW, nE, nA, nTop], edges = [{ a: nW, b: nA, r: 1 }, { a: nA, b: nE, r: 1 }, { a: nA, b: nTop, r: 0.8 }];
+  const cp = (nd) => (nd === nW ? 0.8 : nd === nE ? -0.5 : -0.4);
+  const wf = H.windAirflow({ nodes, edges, speeds: [0.8, 0.8, 0.3], cpOf: cp, storeyOf: (y) => Math.min(3, Math.floor(y / ST)), storeys: 4 });
+  rel("Potential flow through the openings (0.6 x ½ Σ A v)", 0.6 * (Math.PI * 0.8 + Math.PI * 0.8 + Math.PI * 0.64 * 0.3) / 2, wf.potential, 1e-9);
+  // inlet: the west opening (cp 0.8); outlets: east (-0.5) and top (-0.4), area-weighted
+  const aOut = Math.PI + Math.PI * 0.64, cpOut = (-0.5 * Math.PI - 0.4 * Math.PI * 0.64) / aOut, aEff = 1 / Math.sqrt(1 / Math.PI ** 2 + 1 / aOut ** 2);
+  rel("Orifice flow from the opening pressures", 0.6 * aEff * Math.sqrt(0.8 - cpOut), wf.orifice, 1e-9);
+  const paths = H.stackPaths(nodes, edges);
+  const aStack = 1 / Math.sqrt(1 / (2 * Math.PI) ** 2 + 1 / (0.64 * Math.PI) ** 2);
+  rel("Stack flow at 26 °C inside, 21 °C outside, 13 m apart", 0.6 * aStack * Math.sqrt((2 * 9.81 * 13 * 5) / 299.15), H.stackFlow(paths, 26, 21), 1e-9);
+  near("No stack flow when outside is warmer", 0, H.stackFlow(paths, 26, 30), 0);
+
+  // --- the 5R1C model against its own steady state, solved independently (ISO 13790 annex C node equations)
+  const n = 8760, rep = (v) => new Array(n).fill(v);
+  const floor = { vals: new Float32Array([1, 0.5, 0]), cum: new Float64Array([1, 2, 3]), total: 3 };
+  const dirs = Array.from({ length: 8 }, () => ({ perStorey: new Float64Array(4), floors: [floor, floor, floor, floor] }));
+  const heights = [1, 1, 1, 1];
+  const E = { ...H.ENVELOPE, gainsOn: 15, gainsOff: 15, latentOn: 0 };
+  const a = { ...H.HOURLY, occupied: [0, 24] }; // cooled every hour, so the building settles into a steady state
+  const te = 32, set = a.setpoint, G = 15 * env.floorArea;
+  const steady = H.simulateYear({ weather: { temp: rep(te), speed: rep(0), dir: rep(0) }, lat: 30, lon: 0, env, dirs, stack: [], heights, a, E });
+  // the ISO 13790 network by hand
+  const Af = env.floorArea, Am = 2.5 * Af, At = 4.5 * Af, walls = env.walls.N + env.walls.E + env.walls.S + env.walls.W;
+  const Htrw = E.uWin * E.wwr * walls, Htrop = E.uWall * (1 - E.wwr) * walls + E.uRoof * env.roof + E.uGround * E.groundFactor * env.footprint;
+  const Htris = 3.45 * At, Htrms = 9.1 * Am, Htrem = (Htrop * Htrms) / (Htrms - Htrop);
+  const Hve = a.rho * a.cp * (E.infiltration * env.volume / 3600 + E.freshAir * Af);
+  const phiIa = 0.5 * G, phiM = (Am / At) * 0.5 * G, phiSt = (1 - Am / At - Htrw / (9.1 * At)) * 0.5 * G;
+  // unknowns ts, tm with the air held at the setpoint:
+  //   mass:    Htrem (te - tm) + Htrms (ts - tm) + phiM = 0
+  //   surface: Htrms (tm - ts) + Htrw (te - ts) + Htris (set - ts) + phiSt = 0
+  const a11 = -(Htrem + Htrms), a12 = Htrms, b1 = -(Htrem * te + phiM);
+  const a21 = Htrms, a22 = -(Htrms + Htrw + Htris), b2 = -(Htrw * te + Htris * set + phiSt);
+  const det = a11 * a22 - a12 * a21, tm = (b1 * a22 - a12 * b2) / det, ts = (a11 * b2 - b1 * a21) / det;
+  const needSteady = Hve * (te - set) + Htris * (ts - set) + phiIa; // W
+  rel("5R1C: yearly cooling at a steady 32 °C equals the steady-state solution", (needSteady * n) / 1000, steady.load, 0.005);
+  rel("5R1C: peak equals the steady-state load", needSteady, steady.peak, 0.005);
+
+  // --- a year with seasons, daily swings, sun and wind
+  const temp = [], speed = [], dir = [], ghi = [], dhi = [], dni = [], dew = [];
+  for (let i = 0; i < n; i++) {
+    const d = i / 24, hr = i % 24, up = Math.max(0, Math.sin((Math.PI * (hr - 6)) / 12));
+    temp.push(20 - 7 * Math.cos((2 * Math.PI * (d - 15)) / 365) + 6 * Math.sin((2 * Math.PI * (hr - 9)) / 24));
+    speed.push(3); dir.push(270); ghi.push(700 * up); dhi.push(150 * up); dni.push(650 * up); dew.push(8);
+  }
+  const live = dirs.map((d) => ({ ...d, perStorey: wf.perStorey }));
+  const base = { weather: { temp, speed, dir, ghi, dhi, dni, dew }, lat: 35, lon: 0, env, dirs: live, stack: paths, heights };
+  const y = H.simulateYear(base);
+  check("Savings never exceed the cooling needed", `≤ ${fmt(y.load)}`, y.saved, y.saved <= y.load + 1e-6);
+  near("Outside air + breeze savings add up to the total", y.saved, y.vent + y.breeze, 1e-6);
+  near("Sensible + latent cooling add up to the total", y.load, y.sensible + y.latent, 1e-6);
+  const noSun = H.simulateYear({ ...base, weather: { temp, speed, dir, dew } });
+  check("Sun adds to the cooling needed", `> ${fmt(noSun.load)}`, y.load, y.load > noSun.load);
+  const shut = H.simulateYear({ ...base, nightVent: false });
+  check("Opening the tunnels at night saves at least as much", `≥ ${fmt(shut.saved)}`, y.saved, y.saved >= shut.saved - 1e-6);
+  check("No tunnel opens at night when night ventilation is off", 0, shut.openNight, shut.openNight === 0);
+  const scaled = H.simulateYear({ ...base, calib: { need: 1.5, air: 1 } });
+  rel("Calibration: cooling need × 1.5", y.load * 1.5, scaled.load, 1e-9);
+  const calm = H.simulateYear({ ...base, weather: { ...base.weather, speed: rep(0) }, stack: [] });
+  near("No wind and no stack: no breeze savings", 0, calm.breeze, 1e-9);
+
+  // --- humidity: a muggy year saves nothing, and drying the air costs the reference
+  const muggy = H.simulateYear({ ...base, weather: { ...base.weather, dew: rep(24) } });
+  near("Muggy year (dew point 24 °C): nothing saved", 0, muggy.saved, 1e-9);
+  check("Muggy year: every working hour too humid", muggy.comfort[0].occupied, muggy.comfort[0].humid, muggy.comfort[0].humid === muggy.comfort[0].occupied);
+  check("Muggy year: drying the air adds to the cooling", `> ${fmt(y.latent)}`, muggy.latent, muggy.latent > y.latent);
+
+  // --- export
+  const rec = H.simulateYear({ ...base, record: true });
+  check("Export: one row an hour, every column filled", `${n} × ${H.HOUR_COLUMNS.length}`, `${rec.hours.length} × ${rec.hours[0].length}`, rec.hours.length === n && rec.hours.every((r) => r.length === H.HOUR_COLUMNS.length));
+  near("Export: hourly savings add up to the year's", y.saved, rec.hours.reduce((s, r) => s + r[r.length - 1], 0), 0.01 * y.saved + 1);
+} catch (e) {
+  check("Checks ran without an error", "no error", e.message, false);
+  console.error(e);
+}
+document.getElementById("summary").innerHTML = failed
+  ? `<span class="fail">${failed} failed</span>, ${passed} passed`
+  : `<span class="pass">All ${passed} checks passed</span>`;
+</script>
+</body>
+</html>
