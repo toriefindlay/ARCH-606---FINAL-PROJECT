@@ -54,13 +54,14 @@ export function floorArea(heightAt, box, storey, storeys) {
   return total;
 }
 
-// The estimate. area: m2 of floor; share: how much of the cooling the tunnels do (0 to 1, the average cooling of the floors); climate: { cdh } from the site's
-// temperatures; region: { currency, price }; price: the price to use (per kWh, in the region's currency).
-// Returns { thermal, electric, bill, saved, savedKWh, perYear: [{ year, saved }], totals: [{ years, saved }] }.
-export function estimate({ area, share, climate, price, a = ASSUMPTIONS }) {
+// The estimate. area: m2 of floor; savedThermal: kWh of cooling a year the tunnels do (hourly.js: simulateYear().saved); climate: { cdh } from the site's
+// temperatures; price: the price to use (per kWh, in the region's currency).
+// Returns { thermal, electric, bill, share, saved, savedKWh, totals: [{ years, saved }] }.
+export function estimate({ area, savedThermal, climate, price, a = ASSUMPTIONS }) {
   const thermal = area * (a.intercept + a.perCdh * climate.cdh); // kWh of cooling a year
   const electric = thermal / a.cop; // kWh of electricity for the air conditioning
   const bill = electric * price;
+  const share = thermal ? Math.min(1, savedThermal / thermal) : 0; // the part of the cooling the tunnels do
   const savedKWh = electric * share;
   const saved = savedKWh * price;
   const totals = a.years.map((years) => {

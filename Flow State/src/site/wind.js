@@ -46,7 +46,7 @@ async function fetchWind(lat, lon) {
   const y = new Date().getFullYear() - 1; // last full year of reanalysis data
   const url =
     `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}` +
-    `&start_date=${y}-01-01&end_date=${y}-12-31&hourly=wind_speed_10m,wind_direction_10m,temperature_2m&wind_speed_unit=ms&timezone=GMT`;
+    `&start_date=${y}-01-01&end_date=${y}-12-31&hourly=wind_speed_10m,wind_direction_10m,temperature_2m,shortwave_radiation,diffuse_radiation,direct_normal_irradiance&wind_speed_unit=ms&timezone=GMT`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Wind service responded ${res.status}`);
   const j = await res.json();
@@ -54,6 +54,10 @@ async function fetchWind(lat, lon) {
     speed: j.hourly.wind_speed_10m,
     dir: j.hourly.wind_direction_10m,
     temp: j.hourly.temperature_2m, // °C, 2 m: what "the warmest times of year" is measured by
+    // W/m2, the mean over the hour before each time stamp: global horizontal, its diffuse part, and direct normal (for the cooling estimate, erosion/cost)
+    ghi: j.hourly.shortwave_radiation ?? null,
+    dhi: j.hourly.diffuse_radiation ?? null,
+    dni: j.hourly.direct_normal_irradiance ?? null,
     month: j.hourly.time.map((t) => parseInt(t.slice(5, 7), 10)),
     year: y,
   };
@@ -163,6 +167,10 @@ export function getWarmWind() {
   if (windState.warm === undefined) windState.warm = warmStats(windState.raw);
   return windState.warm;
 }
+
+// The year of hourly data as loaded: { speed, dir, temp, ghi, dhi, dni, month, year }, hour 0 = 1 January 00:00 GMT, one entry an hour (values may be null).
+// Null until the wind data has loaded. See erosion/cost (the hourly cooling estimate).
+export const getHourlyWeather = () => windState?.raw ?? null;
 
 // How much cooling the site's climate asks for, from last year's hourly temperatures: { cdh, hours, mean, year } where cdh is the cooling degree-hours above `base`
 // (the sum, over the year's hours, of how far each is above it, in K·h), hours the number of hours above it, and mean the annual mean temperature (°C).
