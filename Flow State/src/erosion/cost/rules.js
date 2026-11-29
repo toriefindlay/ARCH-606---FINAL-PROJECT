@@ -31,36 +31,21 @@ export function regionOf(lat, lon) {
   return REGIONS.find(({ box: [s, n, w, e] }) => lat >= s && lat <= n && lon >= w && lon <= e) ?? FALLBACK;
 }
 
+// (the building's cooling need itself comes from the hourly thermal model in hourly.js)
 export const ASSUMPTIONS = {
-  base: 18, // °C: outside temperatures above this ask for cooling (cooling degree-hours)
-  intercept: 6, // kWh of cooling a year per m2 of floor even in a mild climate (people, lights and equipment)
-  perCdh: 0.0045, // kWh of cooling per m2 of floor for every degree-hour above the base
+  base: 18, // °C: the climate summary in the panel counts the hours above this (cooling degree-hours)
   cop: 3.0, // kWh of cooling made per kWh of electricity (a typical commercial air-conditioning plant)
   priceGrowth: 0.02, // a year: how fast the electricity price is taken to rise, for the longer totals
   years: [10, 25],
 };
 
-// The floor area of a mass (m2): its floor plates, one a storey, over the part of the footprint that is tall enough to hold each. heightAt(x, z) is the mass's
-// height at a point; box is { x0, x1, z0, z1 }.
-export function floorArea(heightAt, box, storey, storeys) {
-  let total = 0;
-  const step = 1;
-  for (let z = box.z0 + step / 2; z < box.z1; z += step) {
-    for (let x = box.x0 + step / 2; x < box.x1; x += step) {
-      const h = heightAt(x, z);
-      for (let s = 0; s < storeys; s++) if (h >= (s + 0.5) * storey) total += step * step;
-    }
-  }
-  return total;
-}
-
-// The estimate. area: m2 of floor; share: how much of the cooling the tunnels do (0 to 1, the average cooling of the floors); climate: { cdh } from the site's
-// temperatures; region: { currency, price }; price: the price to use (per kWh, in the region's currency).
-// Returns { thermal, electric, bill, saved, savedKWh, perYear: [{ year, saved }], totals: [{ years, saved }] }.
-export function estimate({ area, share, climate, price, a = ASSUMPTIONS }) {
-  const thermal = area * (a.intercept + a.perCdh * climate.cdh); // kWh of cooling a year
+// The estimate. thermal: kWh of cooling a year the air-conditioned building needs, savedThermal: how much of it the tunnels do (hourly.js:
+// simulateYear().load and .saved); price: the price to use (per kWh, in the region's currency).
+// Returns { thermal, electric, bill, share, saved, savedKWh, totals: [{ years, saved }] }.
+export function estimate({ thermal, savedThermal, price, a = ASSUMPTIONS }) {
   const electric = thermal / a.cop; // kWh of electricity for the air conditioning
   const bill = electric * price;
+  const share = thermal ? Math.min(1, savedThermal / thermal) : 0; // the part of the cooling the tunnels do
   const savedKWh = electric * share;
   const saved = savedKWh * price;
   const totals = a.years.map((years) => {

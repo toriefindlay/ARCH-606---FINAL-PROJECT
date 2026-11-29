@@ -576,10 +576,12 @@ export function createTunnels(form, { cityHeight = null } = {}) {
   // How far from a tube its moving air cools: REACH for a tube of radius R_REF, further for a wider one (it moves more air), less far for a thinner one
   // (between 0.5 and 1.8 REACH). This is what makes the tuning prefer a few wide tunnels to many thin ones of the same volume.
   const reachOf = (e) => REACH * Math.max(0.5, Math.min(1.8, e.r / R_REF));
-  const coolField = (stride = 1) => { // (stride 2 or more: only every stride-th voxel each way is worked out, for the tuning)
+  // (speedOf(e, index): the air speed to use for each tube; its own measured speed unless asked otherwise, see floorAir)
+  const coolField = (stride = 1, speedOf = (e) => e.speed ?? 0) => { // (stride 2 or more: only every stride-th voxel each way is worked out, for the tuning)
     const cool = new Float32Array(hiLayer * nxz);
-    for (const e of edges) {
-      const v0 = e.speed ?? 0;
+    for (let ei = 0; ei < edges.length; ei++) {
+      const e = edges[ei];
+      const v0 = speedOf(e, ei);
       if (v0 < 0.02) continue;
       const reach = reachOf(e);
       const a = e.a, b = e.b, sx = b.x - a.x, sy = b.y - a.y, sz = b.z - a.z, len2 = sx * sx + sy * sy + sz * sz || 1;
@@ -1772,6 +1774,50 @@ export function createTunnels(form, { cityHeight = null } = {}) {
     cooling() {
       if (!finished || !edges.length) return { coverage: new Array(storeys).fill(0), avg: new Array(storeys).fill(0), mean: 0, evenness: 0 };
       return coolStats(tunnels.coolingMap().cool, (k) => cells[k] === MASS);
-    },  };
+    },
+
+    // For the hourly cooling estimate (erosion/cost), read-only: nothing here changes the tubes or their own measured speeds.
+    // tubeSpeeds(flow): every tube's mean air speed relative to the open wind in `flow` (a solveFlow() result on vox, for any wind), as measureSpeeds
+    // does, in the order of network().edges.
+    tubeSpeeds(flow) {
+      const out = new Float32Array(edges.length);
+      edges.forEach((e, ei) => {
+        const m = Math.max(2, Math.ceil(e.L / (c / 2)));
+        let s = 0, n = 0;
+        for (let i = 0; i <= m; i++) {
+          const u = i / m, k = vox.at(e.a.x + (e.b.x - e.a.x) * u, e.a.y + (e.b.y - e.a.y) * u, e.a.z + (e.b.z - e.a.z) * u);
+          if (k < 0 || !flow.open[k]) continue;
+          s += flow.speed[k]; n++;
+        }
+        out[ei] = n ? Math.min(2, s / n) : 0;
+      });
+      return out;
+    },
+    // wallCp(node, dir): the wind pressure on a wall opening (a network() node with wall: true) for the wind dir = [ux, uz], in units of the wind's
+    // dynamic pressure (the same simplified estimate the openings are placed by, see wallPressure). Null for a wall node without a known way out.
+    wallCp: (nd, dir) => (nd.wall && nd.wx !== undefined ? wallPressure(nd.wx, nd.wz, nd.y, nd.dc ?? 99, dir) : null),
+    // floorAir(speeds): the air speed (relative to the open wind) that each floor voxel gets from the tubes carrying `speeds` (from tubeSpeeds), faded
+    // with distance as in the cooling field. Per storey: { vals: sorted fastest first, cum: the running total of their weights, total } (weights =
+    // layer thickness, so a share of `total` is a share of the storey's floor).
+    floorAir(speeds) {
+      const cool = coolField(1, (e, ei) => speeds[ei] ?? 0);
+      const per = Array.from({ length: storeys }, () => ({ v: [], w: [] }));
+      for (let l = 0; l < hiLayer; l++) {
+        const s = Math.min(storeys - 1, Math.floor(l / perStorey));
+        for (let col = 0; col < nxz; col++) {
+          const k = l * nxz + col;
+          if (placed[k] !== MASS || cells[k] !== MASS) continue;
+          per[s].v.push(cool[k]); per[s].w.push(dz[l]);
+        }
+      }
+      return per.map(({ v, w }) => {
+        const order = Array.from(v.keys()).sort((a, b) => v[b] - v[a]);
+        const vals = new Float32Array(order.length), cum = new Float64Array(order.length);
+        let run = 0;
+        order.forEach((o, i) => { vals[i] = v[o]; run += w[o]; cum[i] = run; });
+        return { vals, cum, total: run };
+      });
+    },
+  };
   return tunnels;
 }
