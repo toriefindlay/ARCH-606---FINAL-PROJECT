@@ -5,11 +5,11 @@ import { state } from "../core/state.js?v=16";
 import { onFrame } from "../view/scene.js?v=20";
 import { getMassInfo } from "../mass/model3dm.js?v=23";
 import { compass } from "../site/sun.js?v=20";
-import { getCostResult } from "../erosion/cost/index.js?v=27";
-import { getCoolingResult } from "../erosion/exterior/index.js?v=27";
+import { getCostResult } from "../erosion/cost/index.js?v=28";
+import { getCoolingResult } from "../erosion/exterior/index.js?v=28";
 import { COOLED_AT } from "../erosion/exterior/coolingView.js?v=16";
-import { getCirculationState } from "../erosion/circulation/index.js?v=28";
-import { getFloorSheetFacts } from "../floorplans/index.js?v=28";
+import { getCirculationState } from "../erosion/circulation/index.js?v=29";
+import { getFloorSheetFacts } from "../floorplans/index.js?v=29";
 
 const STATUS = { current: "Current", calculating: "Calculating", "out-of-date": "Out of date", "not-calculated": "Not calculated" };
 

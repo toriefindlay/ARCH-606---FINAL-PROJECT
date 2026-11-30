@@ -6,7 +6,7 @@
 // for the wind of the chosen time of year (its direction; its mean speed scales the particles). Changing the time of year
 // solves the flow for the new wind in the background and then fades the old field into the new one, so the particles bend
 // round smoothly instead of jumping. Every particle is still stepped. Only a stable subset is drawn, as a small arrow
-// along its own velocity and a short trail of where it just was.
+// along its own velocity, with a fading tail of the path it has already travelled.
 //
 // Smoothness comes from: a gentle blur of the voxel velocities, trilinear sampling, midpoint (RK2) steps, and a fade in/out at
 // birth and death. Everything is in world metres, in the same frame as the tunnels (it is added under layers.model).
@@ -23,29 +23,38 @@ const SURROUND_PART = 0.35, SURROUND_MIN = 18, SURROUND_MAX = 32;
 const TUNNEL_SHARE = 0.85; // the part of the particles started in the tunnel air (and traced back upwind), the rest are open wind
 const GAP_SHARE = 0.5; // the same for the air in the gaps, while there are no tunnels
 const GAP_REACH = 30; // metres: air with mass this near on two opposite sides is in a gap
-const TRAIL = 7; // points per trail (the head and TRAIL - 1 older ones)
-const SEG = TRAIL - 1;
-const TRAIL_DT = 0.07; // seconds between the points kept along a trail
+const PRIME_STEPS = 6; // steps used to place a particle mid-flow on the first frame (the motion this produces stays as it was)
+const PRIME_DT = 0.07;
 const FADE_IN = 0.8, FADE_OUT = 1.2; // seconds
 const BLEND_SECONDS = 1.6; // how long the old season's flow takes to turn into the new one
 // Drawn arrows: about a tenth of the simulated particles, and never more than this many. The same indices every frame.
 const SHOW_CAP = 400;
 const SHOW_COUNT = Math.min(SHOW_CAP, Math.round(COUNT * 0.1));
 const SHOW_STRIDE = Math.floor(COUNT / SHOW_COUNT);
-const TRAIL_PX = 24; // longest trail on screen, in CSS pixels
 const STILL = 0.03; // below this share of the open wind the air is treated as still (no arrow, no invented direction)
-const RED = "vec3(0.9490196, 0.23137255, 0.23137255)"; // #F23B3B, written as the screen colour (this shader does no conversion)
+// Half a second of where each drawn arrow has been. Sampled by elapsed time, not by frame count.
+const TAIL_SECONDS = 0.5;
+const TAIL_SAMPLES = 16;
+const TAIL_DT = TAIL_SECONDS / (TAIL_SAMPLES - 1);
+const SEG = TAIL_SAMPLES; // one segment per stored sample, plus the live head
+const TAIL_PX = 40; // longest tail on screen, in CSS pixels
+const TAIL_WIDTH = 1.5; // CSS pixels
+const HEAD_ALPHA = 0.75;
+const BLACK = "vec3(0.09411765, 0.09411765, 0.09411765)"; // #181818, written as the screen colour (this shader does no conversion)
+const RED = "vec3(0.94901961, 0.23137255, 0.23137255)"; // #F23B3B
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (t) => t * t * (3 - 2 * t);
 
 // One flat arrowhead in screen pixels: tip forward, about 5.5px long and 4.3px wide. +y in this frame is the velocity.
+// DOT is the same kind of mark, small and used only when the reference wind is zero, so it does not read as a direction.
 const ARROW = [0, 4.0, -2.15, -1.6, 2.15, -1.6];
+const DOT = [0, 1.15, -1.0, -0.65, 1.0, -0.65];
 const ARROW_VERT = `
-attribute vec2 aOffset; attribute vec3 aHeading; attribute float aAlpha;
-uniform vec2 uResolution; varying float vA;
+attribute vec2 aOffset; attribute vec3 aHeading; attribute float aAlpha; attribute float aRel;
+uniform vec2 uResolution; varying float vA; varying float vRel;
 void main() {
-  vA = aAlpha;
+  vA = aAlpha; vRel = aRel;
   if (aAlpha <= 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   vec4 ahead = projectionMatrix * modelViewMatrix * vec4(position + aHeading, 1.0);
@@ -57,24 +66,36 @@ void main() {
   vec2 px = dir * aOffset.y + side * aOffset.x;
   gl_Position = vec4(clip.xy + (px * 2.0 / uResolution) * clip.w, clip.z, clip.w);
 }`;
-// A trail segment as a 1px-wide screen-space quad. aEnd is 0 at the newer point and 1 at the older one; aSide is -1 or 1.
+// A tail segment is a screen-space quad. aEnd is 0 at the newer point and 1 at the older one; aSide is -1 or 1.
+// Do not declare position, projectionMatrix or modelViewMatrix here: ShaderMaterial already does, and a second
+// position declaration stops the tail program compiling, which is why the tails were never drawn.
 const QUAD = [[0, -1], [0, 1], [1, 1], [0, -1], [1, 1], [1, -1]];
 const LINE_VERT = `
-attribute vec3 position; attribute vec3 aFrom; attribute vec3 aTo; attribute float aEnd; attribute float aSide; attribute float aA0; attribute float aA1;
-uniform vec2 uResolution; varying float vA;
+attribute vec3 aFrom; attribute vec3 aTo; attribute float aEnd; attribute float aSide;
+attribute float aA0; attribute float aA1; attribute float aR0; attribute float aR1;
+uniform vec2 uResolution; uniform float uWidth;
+varying float vA; varying float vRel;
 void main() {
   vA = mix(aA0, aA1, aEnd);
+  vRel = mix(aR0, aR1, aEnd);
+  if (length(position) > 1e10) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // keep the position attribute live
   vec4 c0 = projectionMatrix * modelViewMatrix * vec4(aFrom, 1.0);
   vec4 c1 = projectionMatrix * modelViewMatrix * vec4(aTo, 1.0);
+  if (c0.w <= 0.0 || c1.w <= 0.0 || max(aA0, aA1) <= 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 dir = c1.xy / c1.w - c0.xy / c0.w;
   float len = length(dir);
-  if (len < 1e-6 || max(aA0, aA1) <= 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (len < 1e-6) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 nrm = vec2(-dir.y, dir.x) / len;
   vec4 clip = aEnd < 0.5 ? c0 : c1;
-  vec2 px = nrm * aSide * 0.5;
+  vec2 px = nrm * aSide * (uWidth * 0.5);
   gl_Position = vec4(clip.xy + (px * 2.0 / uResolution) * clip.w, clip.z, clip.w);
 }`;
-const FRAG = `varying float vA; void main() { gl_FragColor = vec4(${RED}, vA); }`;
+const FRAG = `
+varying float vA; varying float vRel;
+void main() {
+  float t = clamp(vRel - 1.0, 0.0, 1.0);
+  gl_FragColor = vec4(mix(${BLACK}, ${RED}, t), vA);
+}`;
 const drawn = (vert, uniforms) => new THREE.ShaderMaterial({
   vertexShader: vert, fragmentShader: FRAG, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
   uniforms,
@@ -206,18 +227,32 @@ function sample(vox, f, x, y, z, out) {
 
 export function createWindParticles() {
   const px = new Float32Array(COUNT), py = new Float32Array(COUNT), pz = new Float32Array(COUNT);
-  const age = new Float32Array(COUNT), life = new Float32Array(COUNT), trailClock = new Float32Array(COUNT);
-  const hist = new Float32Array(COUNT * TRAIL * 3);
+  const age = new Float32Array(COUNT), life = new Float32Array(COUNT);
   const speedNow = new Float32Array(COUNT);
+  // Recent world positions of the drawn arrows only. Each slot is a ring of TAIL_SAMPLES (x, y, z, relative speed, time).
+  const hx = new Float32Array(SHOW_COUNT * TAIL_SAMPLES), hy = new Float32Array(SHOW_COUNT * TAIL_SAMPLES), hz = new Float32Array(SHOW_COUNT * TAIL_SAMPLES);
+  const hr = new Float32Array(SHOW_COUNT * TAIL_SAMPLES), ht = new Float32Array(SHOW_COUNT * TAIL_SAMPLES);
+  const hCount = new Uint16Array(SHOW_COUNT), hWrite = new Uint16Array(SHOW_COUNT);
+  let tailNow = 0, shownScenario = "";
 
   let group = null, lineGeo = null, lineMat = null, arrowGeo = null, arrowMat = null, parent = null;
   let curVox = null, curVersion = -1, token = 0, busy = false, seeded = false;
   const cache = new Map(); // wind direction -> blurred field
   let fieldA = null, fieldB = null, speedA = 1, speedB = 1, blend = 1, wantedKey = "";
-  const v1 = [0, 0, 0], v2 = [0, 0, 0], tmp = [0, 0, 0];
+  const v1 = [0, 0, 0], v2 = [0, 0, 0], tmp = [0, 0, 0], r1 = [0, 0, 0], r2 = [0, 0, 0];
   const scratch = new THREE.Vector3();
-  const sx = new Float32Array(TRAIL), sy = new Float32Array(TRAIL), szN = new Float32Array(TRAIL);
-  const chainX = new Float32Array(TRAIL), chainY = new Float32Array(TRAIL), chainZ = new Float32Array(TRAIL), chainD = new Float32Array(TRAIL);
+  const sx = new Float32Array(SEG + 1), sy = new Float32Array(SEG + 1), szN = new Float32Array(SEG + 1);
+  const chainX = new Float32Array(SEG + 1), chainY = new Float32Array(SEG + 1), chainZ = new Float32Array(SEG + 1);
+  const chainR = new Float32Array(SEG + 1), chainD = new Float32Array(SEG + 1);
+  const wipeTails = () => { hCount.fill(0); hWrite.fill(0); };
+  const wipeOne = (s) => { hCount[s] = 0; hWrite[s] = 0; };
+  const pushSample = (s, x, y, z, rel) => {
+    const o = s * TAIL_SAMPLES + hWrite[s];
+    hx[o] = x; hy[o] = y; hz[o] = z; hr[o] = rel; ht[o] = tailNow;
+    hWrite[s] = (hWrite[s] + 1) % TAIL_SAMPLES;
+    if (hCount[s] < TAIL_SAMPLES) hCount[s]++;
+  };
+  const newestTime = (s) => hCount[s] ? ht[s * TAIL_SAMPLES + (hWrite[s] + TAIL_SAMPLES - 1) % TAIL_SAMPLES] : -1e9;
 
   const dispose = () => {
     if (group) {
@@ -237,6 +272,9 @@ export function createWindParticles() {
     wantedKey = "";
     curVox = null;
     curVersion = -1;
+    tailNow = 0;
+    shownScenario = "";
+    wipeTails();
   };
   const clear = () => { reset(); dispose(); };
 
@@ -254,6 +292,8 @@ export function createWindParticles() {
     lineGeo.setAttribute("aSide", new THREE.BufferAttribute(side, 1));
     lineGeo.setAttribute("aA0", new THREE.BufferAttribute(new Float32Array(segVerts), 1));
     lineGeo.setAttribute("aA1", new THREE.BufferAttribute(new Float32Array(segVerts), 1));
+    lineGeo.setAttribute("aR0", new THREE.BufferAttribute(new Float32Array(segVerts), 1));
+    lineGeo.setAttribute("aR1", new THREE.BufferAttribute(new Float32Array(segVerts), 1));
     arrowGeo = new THREE.BufferGeometry();
     const aPos = new Float32Array(SHOW_COUNT * 9), aHead = new Float32Array(SHOW_COUNT * 9), aOff = new Float32Array(SHOW_COUNT * 6), aAl = new Float32Array(SHOW_COUNT * 3);
     for (let s = 0; s < SHOW_COUNT; s++) for (let v = 0; v < 3; v++) { aOff[(s * 3 + v) * 2] = ARROW[v * 2]; aOff[(s * 3 + v) * 2 + 1] = ARROW[v * 2 + 1]; }
@@ -261,8 +301,9 @@ export function createWindParticles() {
     arrowGeo.setAttribute("aHeading", new THREE.BufferAttribute(aHead, 3));
     arrowGeo.setAttribute("aOffset", new THREE.BufferAttribute(aOff, 2));
     arrowGeo.setAttribute("aAlpha", new THREE.BufferAttribute(aAl, 1));
+    arrowGeo.setAttribute("aRel", new THREE.BufferAttribute(new Float32Array(SHOW_COUNT * 3), 1));
     arrowMat = drawn(ARROW_VERT, { uResolution: { value: new THREE.Vector2(1, 1) } });
-    lineMat = drawn(LINE_VERT, { uResolution: { value: new THREE.Vector2(1, 1) } });
+    lineMat = drawn(LINE_VERT, { uResolution: { value: new THREE.Vector2(1, 1) }, uWidth: { value: TAIL_WIDTH } });
     const lines = new THREE.Mesh(lineGeo, lineMat);
     const arrows = new THREE.Mesh(arrowGeo, arrowMat);
     lines.frustumCulled = arrows.frustumCulled = false;
@@ -312,8 +353,6 @@ export function createWindParticles() {
     px[i] = x; py[i] = y; pz[i] = z;
     life[i] = clamp((1.5 * (back + 2 * R + 20)) / Math.max(pathSpeed, 0.1), 5, 60) * (0.8 + Math.random() * 0.4);
     age[i] = 0;
-    trailClock[i] = 0;
-    for (let p = 0; p < TRAIL; p++) hist.set([x, y, z], (i * TRAIL + p) * 3);
     return true;
   };
 
@@ -333,8 +372,6 @@ export function createWindParticles() {
       // a short life, so that they stay spread evenly instead of drifting off or being swept into lines
       life[i] = clamp(margin / Math.max(pathSpeed, 0.1), 5, 14) * (0.7 + Math.random() * 0.6);
       age[i] = 0;
-      trailClock[i] = 0;
-      for (let p = 0; p < TRAIL; p++) hist.set([x, y, z], (i * TRAIL + p) * 3);
       return;
     }
     age[i] = life[i] = 1e9; // nowhere to start (drawn invisible): try again next frame
@@ -358,8 +395,6 @@ export function createWindParticles() {
       px[i] = x; py[i] = y; pz[i] = z;
       life[i] = clamp((1.7 * (2 * reach)) / Math.max(pathSpeed, 0.1), 5, 45) * (0.7 + Math.random() * 0.6);
       age[i] = 0;
-      trailClock[i] = 0;
-      for (let p = 0; p < TRAIL; p++) hist.set([x, y, z], (i * TRAIL + p) * 3);
       return;
     }
     age[i] = life[i] = 1e9; // nowhere to start (drawn invisible): try again next frame
@@ -393,6 +428,18 @@ export function createWindParticles() {
     return true;
   };
 
+  // Local speed divided by the reference open wind (the flow is solved for a free stream of 1), before the playback multiplier.
+  const relativeSpeed = (vox, x, y, z) => {
+    const okB = sample(vox, fieldB, x, y, z, r1);
+    if (blend >= 1 || !fieldA) return okB ? Math.hypot(r1[0], r1[1], r1[2]) : 0;
+    const okA = sample(vox, fieldA, x, y, z, r2);
+    if (!okA && !okB) return 0;
+    const e = smooth(blend);
+    const ax = okA ? r2[0] : r1[0], ay = okA ? r2[1] : r1[1], az = okA ? r2[2] : r1[2];
+    const bx = okB ? r1[0] : ax, by = okB ? r1[1] : ay, bz = okB ? r1[2] : az;
+    return Math.hypot(ax + (bx - ax) * e, ay + (by - ay) * e, az + (bz - az) * e);
+  };
+
   // A particle for the first frame, already in mid-flow: born as usual, then carried to a random point of its life with its
   // trail drawn out behind it. So the particles look from the start as they do once they have been running for a while,
   // instead of fading in upwind and taking a minute to arrive.
@@ -400,19 +447,12 @@ export function createWindParticles() {
     for (let attempt = 0; attempt < 5; attempt++) {
       spawn(i, t, dir, pathSpeed);
       if (age[i] > 1e8) return;
-      const reached = Math.random() * life[i], tail = Math.min(reached, SEG * TRAIL_DT);
+      const reached = Math.random() * life[i], tail = Math.min(reached, PRIME_STEPS * PRIME_DT);
       if (!advance(i, t.vox, reached - tail)) continue; // it would have left the air before then: try another
-      const b = i * TRAIL * 3;
-      for (let p = 0; p < TRAIL; p++) hist.set([px[i], py[i], pz[i]], b + p * 3);
       let whole = true;
-      for (let p = 0; p < SEG && whole; p++) {
-        whole = advance(i, t.vox, tail / SEG);
-        hist.copyWithin(b + 3, b, b + 3 * SEG);
-        hist[b] = px[i]; hist[b + 1] = py[i]; hist[b + 2] = pz[i];
-      }
+      for (let p = 0; p < PRIME_STEPS && whole; p++) whole = advance(i, t.vox, tail / PRIME_STEPS);
       if (!whole) continue;
       age[i] = reached;
-      trailClock[i] = Math.random() * TRAIL_DT;
       return;
     }
     spawn(i, t, dir, pathSpeed); // (a short-lived spot: it starts from its birth)
@@ -469,16 +509,6 @@ export function createWindParticles() {
         }
         if (dead) { spawn(i, t, sdir, typical); x = px[i]; y = py[i]; z = pz[i]; speedNow[i] = 0; }
         else { px[i] = x; py[i] = y; pz[i] = z; }
-
-        // The trail: the head is live, an older point is kept every TRAIL_DT.
-        const b = i * TRAIL * 3;
-        hist[b] = x; hist[b + 1] = y; hist[b + 2] = z;
-        trailClock[i] += dt;
-        if (trailClock[i] >= TRAIL_DT) {
-          trailClock[i] -= TRAIL_DT;
-          hist.copyWithin(b + 6, b + 3, b + 3 * (TRAIL - 1));
-          hist[b + 3] = x; hist[b + 4] = y; hist[b + 5] = z;
-        }
       }
 
       // The same particles every frame (every SHOW_STRIDE-th one). Speed does not decide who is drawn.
@@ -489,7 +519,14 @@ export function createWindParticles() {
       lineMat.uniforms.uResolution.value.set(viewW, viewH);
       const ap = arrowGeo.attributes.position.array, ah = arrowGeo.attributes.aHeading.array, aa = arrowGeo.attributes.aAlpha.array;
       const lf = lineGeo.attributes.aFrom.array, lt = lineGeo.attributes.aTo.array, l0 = lineGeo.attributes.aA0.array, l1 = lineGeo.attributes.aA1.array;
-      const maxStep = ((fieldB.maxSpeed || 2) * Math.max(speedB, 0.1) * TRAIL_DT) * 6;
+      tailNow += dt;
+      if (wantedKey !== shownScenario) { shownScenario = wantedKey; wipeTails(); }
+      const referenceOk = Number(wind.mean) > 1e-3;
+      const jump = (Math.max(fieldB.maxSpeed || 1, 1) * Math.max(speedB, 0.1) * Math.max(TAIL_DT, dt)) * 12;
+      const ar = arrowGeo.attributes.aRel.array, aOff = arrowGeo.attributes.aOffset.array;
+      const shape = referenceOk ? ARROW : DOT;
+      for (let s = 0; s < SHOW_COUNT; s++) for (let v = 0; v < 3; v++) { aOff[(s * 3 + v) * 2] = shape[v * 2]; aOff[(s * 3 + v) * 2 + 1] = shape[v * 2 + 1]; }
+      const lr0 = lineGeo.attributes.aR0.array, lr1 = lineGeo.attributes.aR1.array;
       const project = (wx, wy, wz, p) => {
         scratch.set(wx, wy, wz);
         group.localToWorld(scratch);
@@ -501,40 +538,55 @@ export function createWindParticles() {
       for (let s = 0; s < SHOW_COUNT; s++) {
         const i = s * SHOW_STRIDE;
         const x = px[i], y = py[i], z = pz[i];
-        const fade = clamp(Math.min(age[i] / FADE_IN, (life[i] - age[i]) / FADE_OUT), 0, 1) * (age[i] > 1e8 ? 0 : 1);
-        const moving = velocity(vox, x, y, z, tmp);
-        const spd = Math.hypot(tmp[0], tmp[1], tmp[2]);
-        const still = !moving || spd < STILL * Math.max(speedB, 1e-6);
-        const headA = still ? 0 : fade * 0.75;
-        const inv = still ? 0 : 1 / spd;
+        const alive = age[i] < 1e8;
+        const fade = alive ? clamp(Math.min(age[i] / FADE_IN, (life[i] - age[i]) / FADE_OUT), 0, 1) : 0;
+        if (!alive || age[i] === 0) wipeOne(s); // a respawn, a wrap or a failed birth: do not join the old path
+        let rel = 0, hx0 = 0, hy0 = 1, hz0 = 0, headA = 0;
+        if (alive && referenceOk) {
+          rel = relativeSpeed(vox, x, y, z);
+          const moving = velocity(vox, x, y, z, tmp);
+          const spd = Math.hypot(tmp[0], tmp[1], tmp[2]);
+          if (moving && spd >= STILL * Math.max(speedB, 1e-6)) {
+            const inv = 1 / spd;
+            hx0 = tmp[0] * inv; hy0 = tmp[1] * inv; hz0 = tmp[2] * inv;
+            headA = fade * HEAD_ALPHA;
+          }
+        } else if (alive) headA = fade * HEAD_ALPHA; // zero reference: a stationary mark, world-up, and no tail
+        if (alive && (hCount[s] === 0 || tailNow - newestTime(s) >= TAIL_DT - 1e-4)) pushSample(s, x, y, z, rel);
         for (let v = 0; v < 3; v++) {
           const o = (s * 3 + v) * 3;
           ap[o] = x; ap[o + 1] = y; ap[o + 2] = z;
-          ah[o] = tmp[0] * inv; ah[o + 1] = tmp[1] * inv; ah[o + 2] = tmp[2] * inv;
+          ah[o] = hx0; ah[o + 1] = hy0; ah[o + 2] = hz0;
           aa[s * 3 + v] = headA;
+          ar[s * 3 + v] = rel;
         }
-        const b = i * TRAIL * 3;
         let n = 0;
-        if (!still && fade > 0) {
-          project(hist[b], hist[b + 1], hist[b + 2], 0);
-          chainX[0] = hist[b]; chainY[0] = hist[b + 1]; chainZ[0] = hist[b + 2]; chainD[0] = 0;
-          n = 1;
-          let acc = 0;
-          for (let p = 1; p < TRAIL && acc < TRAIL_PX; p++) {
-            const src = b + p * 3, prev = b + (p - 1) * 3;
-            const dx = hist[src] - hist[prev], dy = hist[src + 1] - hist[prev + 1], dz = hist[src + 2] - hist[prev + 2];
-            if (Math.hypot(dx, dy, dz) > maxStep) break; // a respawn or a wrap: do not join the old position to the new one
-            project(hist[src], hist[src + 1], hist[src + 2], p);
-            if (szN[p] < -1 || szN[p] > 1 || szN[p - 1] < -1 || szN[p - 1] > 1) break;
-            const pix = Math.hypot(sx[p] - sx[p - 1], sy[p] - sy[p - 1]);
-            if (acc + pix <= TRAIL_PX || pix < 1e-4) {
-              chainX[n] = hist[src]; chainY[n] = hist[src + 1]; chainZ[n] = hist[src + 2]; chainD[n] = acc + pix;
-              n += 1; acc += pix;
-            } else {
-              const u = (TRAIL_PX - acc) / pix;
-              chainX[n] = hist[prev] + dx * u; chainY[n] = hist[prev + 1] + dy * u; chainZ[n] = hist[prev + 2] + dz * u;
-              chainD[n] = TRAIL_PX;
-              n += 1; acc = TRAIL_PX;
+        if (referenceOk && alive && fade > 0) {
+          project(x, y, z, 0);
+          if (szN[0] >= -1 && szN[0] <= 1) {
+            chainX[0] = x; chainY[0] = y; chainZ[0] = z; chainR[0] = rel; chainD[0] = 0;
+            n = 1;
+            let acc = 0, prevX = x, prevY = y, prevZ = z, prevR = rel;
+            for (let k = 0; k < hCount[s] && acc < TAIL_PX; k++) {
+              const idx = (hWrite[s] + TAIL_SAMPLES - 1 - k) % TAIL_SAMPLES;
+              const o = s * TAIL_SAMPLES + idx;
+              if (tailNow - ht[o] > TAIL_SECONDS + 1e-3) break;
+              const qx = hx[o], qy = hy[o], qz = hz[o], qr = hr[o];
+              const dx = qx - prevX, dy = qy - prevY, dz = qz - prevZ;
+              if (Math.hypot(dx, dy, dz) > jump) break; // a missed reset: never join two unrelated positions
+              project(qx, qy, qz, n);
+              if (szN[n] < -1 || szN[n] > 1) break;
+              const pix = Math.hypot(sx[n] - sx[n - 1], sy[n] - sy[n - 1]);
+              if (acc + pix <= TAIL_PX || pix < 1e-3) {
+                chainX[n] = qx; chainY[n] = qy; chainZ[n] = qz; chainR[n] = qr; chainD[n] = acc + pix;
+                n += 1; acc += pix;
+              } else {
+                const u = (TAIL_PX - acc) / pix;
+                chainX[n] = prevX + dx * u; chainY[n] = prevY + dy * u; chainZ[n] = prevZ + dz * u;
+                chainR[n] = prevR + (qr - prevR) * u; chainD[n] = TAIL_PX;
+                n += 1; acc = TAIL_PX;
+              }
+              prevX = qx; prevY = qy; prevZ = qz; prevR = qr;
             }
           }
         }
@@ -543,19 +595,23 @@ export function createWindParticles() {
           const on = k < n - 1 && total > 0.4;
           const ax = on ? chainX[k] : x, ay = on ? chainY[k] : y, az = on ? chainZ[k] : z;
           const bx = on ? chainX[k + 1] : x, by = on ? chainY[k + 1] : y, bz = on ? chainZ[k + 1] : z;
-          const a0 = on ? fade * 0.6 * (1 - chainD[k] / total) : 0;
-          const a1 = on ? fade * 0.6 * (1 - chainD[k + 1] / total) : 0;
+          const span = total > 1e-4 ? total : 1;
+          const a0 = on ? fade * HEAD_ALPHA * (1 - chainD[k] / span) : 0;
+          const a1 = on ? fade * HEAD_ALPHA * (1 - chainD[k + 1] / span) : 0;
+          const r0 = on ? chainR[k] : rel, r1v = on ? chainR[k + 1] : rel;
           for (let v = 0; v < 6; v++) {
             const o = ((s * SEG + k) * 6 + v) * 3, vi = (s * SEG + k) * 6 + v;
             lf[o] = ax; lf[o + 1] = ay; lf[o + 2] = az;
             lt[o] = bx; lt[o + 1] = by; lt[o + 2] = bz;
-            l0[vi] = a0; l1[vi] = a1;
+            l0[vi] = a0; l1[vi] = a1; lr0[vi] = r0; lr1[vi] = r1v;
           }
         }
       }
       lineGeo.attributes.aFrom.needsUpdate = lineGeo.attributes.aTo.needsUpdate = true;
       lineGeo.attributes.aA0.needsUpdate = lineGeo.attributes.aA1.needsUpdate = true;
-      arrowGeo.attributes.position.needsUpdate = arrowGeo.attributes.aHeading.needsUpdate = arrowGeo.attributes.aAlpha.needsUpdate = true;
+      lineGeo.attributes.aR0.needsUpdate = lineGeo.attributes.aR1.needsUpdate = true;
+      arrowGeo.attributes.position.needsUpdate = arrowGeo.attributes.aHeading.needsUpdate = true;
+      arrowGeo.attributes.aAlpha.needsUpdate = arrowGeo.attributes.aOffset.needsUpdate = arrowGeo.attributes.aRel.needsUpdate = true;
       return blend < 1 ? "Turning the wind to the new time of year…" : "";
     },
   };

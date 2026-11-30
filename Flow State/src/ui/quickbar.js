@@ -1,5 +1,5 @@
 // Shortcuts under the statistics row. Each one drives the same setting as its sidebar switch.
-import { settings, syncControls } from "../erosion/exterior/panel.js?v=19";
+import { settings, syncControls } from "../erosion/exterior/panel.js?v=20";
 import { settings as circulationSettings, syncControls as syncCirculation } from "../erosion/circulation/panel.js?v=17";
 import { getMassFrames } from "../mass/model3dm.js?v=23";
 import { onFrame, setSlowOrbit } from "../view/scene.js?v=20";

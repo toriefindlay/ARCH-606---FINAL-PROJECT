@@ -4,7 +4,7 @@ import { registerCutProvider, collectCuts } from "../combine.js?v=23";
 import { provideCuts } from "./rules.js?v=16";
 import { renderPreview } from "./view.js?v=16";
 import { mountPanel } from "./panel.js?v=23";
-import { mountSpacesView } from "./spacesView.js?v=23";
+import { mountSpacesView } from "./spacesView.js?v=24";
 
 export function mountInterior() {
   registerCutProvider("interior", provideCuts);

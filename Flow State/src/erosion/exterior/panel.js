@@ -35,7 +35,11 @@ export function mountPanel(el, hooks = {}) {
       <button type="button" class="tool" id="erode-play">Pause</button>
     </div>
     <button type="button" class="tool" id="erode-clear" style="width:100%;margin-bottom:8px">Clear erosion</button>
-    <label title="Arrows show local airflow direction; motion shows relative speed. They curve round the massings and, once wind tunnels are finished, through the tunnels (turn on X-ray to see them inside the mass)."><input type="checkbox" id="wind-particles"> Wind particles (round, between and through the massings)</label>
+    <label title="Arrows show direction. Tails show recent paths. Red indicates faster airflow relative to the reference wind."><input type="checkbox" id="wind-particles"> Wind particles (round, between and through the massings)</label>
+    <div id="wind-legend" style="display:flex;align-items:center;gap:8px;margin:2px 0 8px 18px">
+      <div id="wind-legend-bar" aria-hidden="true" style="flex:0 0 56px;height:12px;border:1px solid #181818;background:linear-gradient(90deg,#181818,#F23B3B)"></div>
+      <p id="wind-legend-text" style="margin:0;font-size:11px;line-height:1.35;color:#181818">Wind speed: ≤1× reference → ≥2× reference.</p>
+    </div>
     <label title="The time of year whose wind direction and speed the particles follow. Changing it solves the airflow for that wind (a few seconds) and then turns the particles smoothly to it.">Wind for the particles
       <select id="particle-wind"><option value="-2">Same as the tunnels</option><option value="-1">Whole warm season</option></select>
     </label>
@@ -90,6 +94,14 @@ const setNote = (id) => (text) => {
 // A line under a checkbox saying what that feature is waiting for ("" when it is simply working).
 export const setTunnelNote = setNote("tunnel-note");
 export const setParticleNote = setNote("particle-note");
+// The black-to-red key beside the airflow settings. `ok` is false when the reference wind speed is zero.
+export function setWindScale(ok) {
+  const text = $("wind-legend-text"), bar = $("wind-legend-bar");
+  if (!text) return;
+  const next = ok ? "Wind speed: ≤1× reference → ≥2× reference." : "Wind speed: scale unavailable.";
+  if (text.textContent !== next) text.textContent = next;
+  if (bar) bar.hidden = !ok;
+}
 // Lists the parts of the warm season the particles can follow (like setWindOptions, for the particle view's own choice).
 export function setParticleWindOptions(periods) {
   const el = $("particle-wind"), list = periods.map((p) => p.label).join(",");

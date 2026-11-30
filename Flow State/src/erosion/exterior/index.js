@@ -13,8 +13,8 @@ import { createTunnels, REACH } from "./tunnels.js?v=16";
 import { createVoxelMass } from "./voxelFlow.js?v=16";
 import { setActiveTunnels } from "./tunnelCut.js?v=16";
 import { renderPreview, patchMass, createTunnelView, setXray, setRounded } from "./view.js?v=22";
-import { mountPanel, settings, syncControls, setTunnelNote, setFloorRows, setWindOptions, setParticleNote, setParticleWindOptions } from "./panel.js?v=19";
-import { createWindParticles } from "./windParticles.js?v=24";
+import { mountPanel, settings, syncControls, setTunnelNote, setFloorRows, setWindOptions, setParticleNote, setParticleWindOptions, setWindScale } from "./panel.js?v=20";
+import { createWindParticles } from "./windParticles.js?v=25";
 import { createCoolingView } from "./coolingView.js?v=16";
 import { getSpaces, spacesSignature } from "../interior/spaces.js?v=16";
 import { getWind, getWarmWind, getWarmPeriods, requestWind, downwind } from "../../site/wind.js?v=23";
@@ -286,22 +286,23 @@ function uncarvedMass() {
 // The wind particles: small particles follow the airflow round and between the massings, or through the wind tunnels once there
 // are some, for the wind of the time of year chosen in the panel (by default the one the tunnels were worn for).
 function particleFrame(dt) {
-  if (!settings.windParticles) { particles.clear(); return setParticleNote(""); }
-  if (!getMassFrames().length) { particles.clear(); return setParticleNote("Place a .3dm mass for the wind to flow round."); }
-  if (!form) { particles.clear(); return setParticleNote("Reading the massings…"); }
+  if (!settings.windParticles) { particles.clear(); setWindScale(true); return setParticleNote(""); }
+  if (!getMassFrames().length) { particles.clear(); setWindScale(true); return setParticleNote("Place a .3dm mass for the wind to flow round."); }
+  if (!form) { particles.clear(); setWindScale(true); return setParticleNote("Reading the massings…"); }
   requestWind();
-  if (!getWind()) return setParticleNote("Loading wind data…");
+  if (!getWind()) { setWindScale(true); return setParticleNote("Loading wind data…"); }
   const worn = tunnels && tunnels.builtOn === form.version ? tunnels : null;
-  if (settings.erodeTunnels && worn && !worn.done) { particles.clear(); return setParticleNote("Waiting for the tunnels to finish."); }
+  if (settings.erodeTunnels && worn && !worn.done) { particles.clear(); setWindScale(true); return setParticleNote("Waiting for the tunnels to finish."); }
   const t = worn?.done ? worn : uncarvedMass();
-  if (!t) { particles.clear(); return setParticleNote(""); }
+  if (!t) { particles.clear(); setWindScale(true); return setParticleNote(""); }
   const periods = getWarmPeriods(4);
   setParticleWindOptions(periods);
   const sel = settings.particleWind;
   const base = sel >= 0 && periods[sel] ? periods[sel] : sel === -1 ? getWarmWind() : tunnelWinds ?? getWarmWind();
   const wind = base ?? getWind();
   const note = particles.update(layers.model, t, wind, { dt, pace: settings.particleSpeed });
-  setParticleNote(note || `Wind from ${wind.from.toFixed(0)}°, ${wind.mean.toFixed(1)} m/s${wind.label ? ` (${wind.label})` : ""}. Arrows show local airflow direction; motion shows relative speed.`);
+  setWindScale(Number(wind.mean) > 1e-3);
+  setParticleNote(note || `Wind from ${wind.from.toFixed(0)}°, ${wind.mean.toFixed(1)} m/s${wind.label ? ` (${wind.label})` : ""}. Arrows show direction. Tails show recent paths. Red indicates faster airflow relative to the reference wind.`);
 }
 
 function startForm() {
