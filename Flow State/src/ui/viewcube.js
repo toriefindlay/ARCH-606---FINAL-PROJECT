@@ -2,8 +2,8 @@
 // The cube only moves the existing camera. It does not touch the site, and it draws inside the frame loop.
 import * as THREE from "three";
 import { camera, controls, renderer, onFrame, setSlowOrbit } from "../view/scene.js?v=19";
-import { state } from "../core/state.js?v=16";
-import { getMassInfo } from "../mass/model3dm.js?v=21";
+import { state, layers } from "../core/state.js?v=16";
+import { getMassInfo, getMassFrames, getBuildingFit } from "../mass/model3dm.js?v=22";
 
 const DURATION = 400;
 const MARGIN = 0.9; // the subject stays inside 90% of the canvas: about a 10% margin
@@ -58,8 +58,11 @@ const root = document.getElementById("site-view");
 const svg = document.getElementById("sv-svg");
 const hits = root?.querySelector(".sv-hits");
 const fitButton = document.getElementById("sv-fit");
+const buildingButton = document.getElementById("sv-building");
+const buildingNote = document.getElementById("sv-note");
+const FACADE_REACH = 6; // metres a facade, frame or tunnel may stand outside the mass and still belong to it
 
-if (root && svg && hits && fitButton) {
+if (root && svg && hits && fitButton && buildingButton) {
   rows = FACES.map((face) => {
     const poly = document.createElementNS(NS, "polygon");
     poly.setAttribute("fill", face.fill);
@@ -98,10 +101,11 @@ if (root && svg && hits && fitButton) {
   });
 
   fitButton.addEventListener("click", fitSite);
+  buildingButton.addEventListener("click", fitBuilding);
   for (const type of ["pointerdown", "click", "wheel"]) root.addEventListener(type, (e) => e.stopPropagation());
   controls.addEventListener("start", () => { anim = null; });
   renderer.domElement.addEventListener("wheel", () => { anim = null; }, { passive: true });
-  onFrame(() => { step(); draw(); });
+  onFrame(() => { step(); draw(); syncBuilding(); });
   draw();
 }
 
@@ -305,10 +309,108 @@ function polygonArea(pts) {
   return Math.abs(a) / 2;
 }
 
+function isUnder(object, root) {
+  for (let n = object; n; n = n.parent) if (n === root) return true;
+  return false;
+}
+
+function isHelper(object) {
+  for (let n = object; n; n = n.parent) if (n.userData?.part) return true;
+  return false;
+}
+
+// Particles, the cooling-floor overlay, and the on-top manipulation drawing.
+// Circulation uses a higher render order than the mass and must stay in the fit.
+function isOverlay(object) {
+  const m = object.material;
+  if (!m) return false;
+  if (m.isShaderMaterial || m.depthTest === false) return true;
+  return object.renderOrder === 6 && !!m.map;
+}
+
+// Distance outside a massing's own footprint, in the ground plane. 0 when the point is inside it.
+function outsideFrame(point, frame) {
+  const dx = point.x - frame.x, dz = point.z - frame.z;
+  const c = Math.cos(frame.turn), s = Math.sin(frame.turn);
+  const lx = dx * c - dz * s, lz = dx * s + dz * c;
+  return Math.hypot(Math.max(Math.abs(lx) - frame.halfX, 0), Math.max(Math.abs(lz) - frame.halfZ, 0));
+}
+
+function nearestFrame(frames, point) {
+  let best = -1, dist = Infinity;
+  for (let i = 0; i < frames.length; i++) {
+    const d = outsideFrame(point, frames[i]);
+    if (d < dist) { dist = d; best = i; }
+  }
+  return dist <= FACADE_REACH ? best : -1;
+}
+
+// The selected massing, plus the facade, structure, tunnels and circulation that sit on it.
+// Context, particles, sun paths, the cooling overlay and the manipulation handles are left out.
+function buildingPoints(fit) {
+  const placement = fit.placement;
+  placement.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(placement);
+  if (box.isEmpty()) return [];
+  const frames = getMassFrames();
+  const root = layers.model;
+  const massRoot = getMassInfo()?.object;
+  if (root && frames.length) {
+    root.updateWorldMatrix(true, true);
+    root.traverse((o) => {
+      if (!o.visible || isUnder(o, placement)) return;
+      if (massRoot && isUnder(o, massRoot)) return;
+      if (isHelper(o) || isOverlay(o)) return;
+      const attr = o.geometry?.attributes?.position;
+      if (!attr || !(o.isMesh || o.isLine || o.isLineSegments)) return;
+      for (let i = 0; i < attr.count; i++) {
+        _p.fromBufferAttribute(attr, i).applyMatrix4(o.matrixWorld);
+        if (!Number.isFinite(_p.x) || nearestFrame(frames, _p) !== fit.index) continue;
+        box.expandByPoint(_p);
+      }
+    });
+  }
+  const { min, max } = box;
+  const points = [];
+  for (let i = 0; i < 8; i++) points.push(new THREE.Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z));
+  return points;
+}
+
+function syncBuilding() {
+  if (!buildingButton) return;
+  const fit = getBuildingFit();
+  const empty = fit.kind === "empty";
+  buildingButton.disabled = empty;
+  const label = empty ? "Import a building first." : "Fit building — frame the selected imported building, keeping this direction.";
+  if (buildingButton.title !== label) {
+    buildingButton.title = label;
+    buildingButton.setAttribute("aria-label", label);
+  }
+  if (fit.kind !== "choose" && buildingNote?.textContent) buildingNote.textContent = "";
+}
+
+function fitBuilding() {
+  const fit = getBuildingFit();
+  if (fit.kind === "empty") return;
+  if (fit.kind === "choose") {
+    if (buildingNote) buildingNote.textContent = "Select a building first.";
+    return;
+  }
+  if (buildingNote) buildingNote.textContent = "";
+  const points = buildingPoints(fit);
+  if (points.length < 2) return;
+  haltOrbit();
+  frameTo(points);
+}
+
 function fitSite() {
   haltOrbit();
   const points = fitPoints();
   if (points.length < 2) return;
+  frameTo(points);
+}
+
+function frameTo(points) {
   _box.makeEmpty();
   for (const p of points) _box.expandByPoint(p);
   const center = _box.getCenter(_center).clone();

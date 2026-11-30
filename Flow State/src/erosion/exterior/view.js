@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { createMeshView } from "./tunnelMesh.js?v=16";
 import { facadeUniforms, FACADE_GLSL } from "../../facades/shader.js?v=16";
-import { MASS_COLOUR_GLSL, MASS_DISPLAY_LIB, MASS_INK_GLSL } from "../../mass/model3dm.js?v=21";
+import { MASS_COLOUR_GLSL, MASS_DISPLAY_LIB, MASS_INK_GLSL } from "../../mass/model3dm.js?v=22";
 
 export function renderPreview(cuts) {
   // TODO

@@ -12,7 +12,7 @@
 // birth and death. Everything is in world metres, in the same frame as the tunnels (it is added under layers.model).
 import * as THREE from "three";
 import { solveFlow, tick, MASS } from "./voxelFlow.js?v=16";
-import { downwind } from "../../site/wind.js?v=21";
+import { downwind } from "../../site/wind.js?v=22";
 import { camera, renderer } from "../../view/scene.js?v=19";
 
 const STREAM_COUNT = 36000; // particles in the streams: through the tunnels (or gaps) and the open wind aimed at the massings

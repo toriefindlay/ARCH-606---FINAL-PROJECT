@@ -77,6 +77,15 @@ export function getMassInfo() {
   return { name, object: massRoot, bounds: new THREE.Box3().setFromObject(massRoot), count: models.length };
 }
 
+// Which imported building FIT BUILDING should frame. One building is used even when it is not the current selection.
+// Several, with nothing selected, is "choose": the camera stays where it is.
+export function getBuildingFit() {
+  if (!models.length) return { kind: "empty" };
+  const entry = models.length === 1 ? models[0] : model;
+  if (!entry) return { kind: "choose" };
+  return { kind: "ready", placement: entry.placement, index: models.indexOf(entry) };
+}
+
 // Each massing's footprint, for things that follow its own sides: [{ x, z (its middle), turn (radians about y), halfX, halfZ, height }].
 export const getMassFrames = () =>
   models.map(({ placement, size, scale }) => ({ x: placement.position.x, z: placement.position.z, turn: placement.rotation.y, halfX: (size.x * scale) / 2, halfZ: (size.z * scale) / 2, height: size.y * scale }));

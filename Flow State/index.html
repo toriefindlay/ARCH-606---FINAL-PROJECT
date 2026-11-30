@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Flow State</title>
-  <link rel="stylesheet" href="style.css?v=32">
+  <link rel="stylesheet" href="style.css?v=33">
   <script type="importmap">
     {
       "imports": {
@@ -84,6 +84,8 @@
           <div class="sv-hits"></div>
         </div>
         <button type="button" id="sv-fit" title="Fit site — frame the context and the massings, keeping this direction." aria-label="Fit site — frame the context and the massings, keeping this direction.">FIT SITE</button>
+        <button type="button" id="sv-building" title="Import a building first." aria-label="Import a building first." disabled>FIT BUILDING</button>
+        <p id="sv-note" role="status"></p>
       </div>
       <div id="dropzone" class="hidden">Drop a .3dm file to place it on the pin</div>
 
@@ -300,6 +302,6 @@
     </div>
   </section>
 
-  <script type="module" src="src/main.js?v=39"></script>
+  <script type="module" src="src/main.js?v=40"></script>
 </body>
 </html>

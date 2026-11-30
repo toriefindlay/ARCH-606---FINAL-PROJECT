@@ -1,9 +1,9 @@
 import { $ } from "../../core/dom.js?v=16";
 import { on } from "../../core/events.js?v=16";
-import { registerCutProvider, collectCuts } from "../combine.js?v=21";
+import { registerCutProvider, collectCuts } from "../combine.js?v=22";
 import { provideCuts } from "./rules.js?v=16";
 import { renderPreview } from "./view.js?v=16";
-import { mountPanel } from "./panel.js?v=21";
+import { mountPanel } from "./panel.js?v=22";
 import { mountSpacesView } from "./spacesView.js?v=22";
 
 export function mountInterior() {

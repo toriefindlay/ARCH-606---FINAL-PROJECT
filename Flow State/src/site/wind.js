@@ -6,7 +6,7 @@ import { on } from "../core/events.js?v=16";
 import { $ } from "../core/dom.js?v=16";
 import { registerPersist } from "../core/persist.js?v=16";
 import { compass } from "./sun.js?v=19";
-import { getMassInfo } from "../mass/model3dm.js?v=21";
+import { getMassInfo } from "../mass/model3dm.js?v=22";
 import { scanMass } from "../erosion/exterior/massScan.js?v=16";
 import { createSiteFlow } from "./windFlow.js?v=16";
 
