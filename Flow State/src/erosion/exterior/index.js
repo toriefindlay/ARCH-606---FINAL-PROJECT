@@ -13,8 +13,8 @@ import { createTunnels, REACH } from "./tunnels.js?v=16";
 import { createVoxelMass } from "./voxelFlow.js?v=16";
 import { setActiveTunnels } from "./tunnelCut.js?v=16";
 import { renderPreview, patchMass, createTunnelView, setXray, setRounded } from "./view.js?v=20";
-import { mountPanel, settings, syncControls, setTunnelNote, setFloorRows, setWindOptions, setParticleNote, setParticleWindOptions } from "./panel.js?v=17";
-import { createWindParticles } from "./windParticles.js?v=21";
+import { mountPanel, settings, syncControls, setTunnelNote, setFloorRows, setWindOptions, setParticleNote, setParticleWindOptions } from "./panel.js?v=18";
+import { createWindParticles } from "./windParticles.js?v=23";
 import { createCoolingView } from "./coolingView.js?v=16";
 import { getSpaces, spacesSignature } from "../interior/spaces.js?v=16";
 import { getWind, getWarmWind, getWarmPeriods, requestWind, downwind } from "../../site/wind.js?v=21";
@@ -301,7 +301,7 @@ function particleFrame(dt) {
   const base = sel >= 0 && periods[sel] ? periods[sel] : sel === -1 ? getWarmWind() : tunnelWinds ?? getWarmWind();
   const wind = base ?? getWind();
   const note = particles.update(layers.model, t, wind, { dt, pace: settings.particleSpeed });
-  setParticleNote(note || `Wind from ${wind.from.toFixed(0)}°, ${wind.mean.toFixed(1)} m/s${wind.label ? ` (${wind.label})` : ""}. Colour: blue slower, red faster than the open wind.`);
+  setParticleNote(note || `Wind from ${wind.from.toFixed(0)}°, ${wind.mean.toFixed(1)} m/s${wind.label ? ` (${wind.label})` : ""}. Arrows show local airflow direction; motion shows relative speed.`);
 }
 
 function startForm() {

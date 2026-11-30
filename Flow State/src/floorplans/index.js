@@ -7,8 +7,8 @@ import { $ } from "../core/dom.js?v=16";
 import { on } from "../core/events.js?v=16";
 import { onFrame } from "../view/scene.js?v=19";
 import { getMassInfo } from "../mass/model3dm.js?v=21";
-import { getFinishedTunnels } from "../erosion/exterior/index.js?v=22";
-import { getCirculationPlan } from "../erosion/circulation/index.js?v=23";
+import { getFinishedTunnels } from "../erosion/exterior/index.js?v=24";
+import { getCirculationPlan } from "../erosion/circulation/index.js?v=25";
 import { drawFloorPlans } from "./draw.js?v=16";
 import { lettering } from "./lettering.js?v=16";
 

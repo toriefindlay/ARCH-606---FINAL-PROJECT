@@ -1,17 +1,19 @@
-// VIEW (exterior erosion): the wind as small particles with short trails, drifting through and round the finished wind tunnels,
+// VIEW (exterior erosion): a sparse set of arrows for the wind, drifting through and round the finished wind tunnels,
 // or, while there are none, round and between the massings as placed (then the extra streams run through the gaps between them).
 //
 // The particles follow the real airflow of the tunnels (voxelFlow.js: a velocity in every open voxel, relative to the wind far
 // away), so they enter the openings, speed up inside the tunnels and part round the outside of the mass. The flow is solved
 // for the wind of the chosen time of year (its direction; its mean speed scales the particles). Changing the time of year
 // solves the flow for the new wind in the background and then fades the old field into the new one, so the particles bend
-// round smoothly instead of jumping.
+// round smoothly instead of jumping. Every particle is still stepped. Only a stable subset is drawn, as a small arrow
+// along its own velocity and a short trail of where it just was.
 //
 // Smoothness comes from: a gentle blur of the voxel velocities, trilinear sampling, midpoint (RK2) steps, and a fade in/out at
 // birth and death. Everything is in world metres, in the same frame as the tunnels (it is added under layers.model).
 import * as THREE from "three";
 import { solveFlow, tick, MASS } from "./voxelFlow.js?v=16";
 import { downwind } from "../../site/wind.js?v=21";
+import { camera, renderer } from "../../view/scene.js?v=19";
 
 const STREAM_COUNT = 36000; // particles in the streams: through the tunnels (or gaps) and the open wind aimed at the massings
 const SURROUND_COUNT = 18000; // more particles, spread evenly over the open wind on all sides of the massings
@@ -26,34 +28,56 @@ const SEG = TRAIL - 1;
 const TRAIL_DT = 0.07; // seconds between the points kept along a trail
 const FADE_IN = 0.8, FADE_OUT = 1.2; // seconds
 const BLEND_SECONDS = 1.6; // how long the old season's flow takes to turn into the new one
-const RAMP_AT = 2.2; // the speed ratio at which the colour ramp ends
+// Drawn arrows: about a tenth of the simulated particles, and never more than this many. The same indices every frame.
+const SHOW_CAP = 400;
+const SHOW_COUNT = Math.min(SHOW_CAP, Math.round(COUNT * 0.1));
+const SHOW_STRIDE = Math.floor(COUNT / SHOW_COUNT);
+const TRAIL_PX = 24; // longest trail on screen, in CSS pixels
+const STILL = 0.03; // below this share of the open wind the air is treated as still (no arrow, no invented direction)
+const RED = "vec3(0.9490196, 0.23137255, 0.23137255)"; // #F23B3B, written as the screen colour (this shader does no conversion)
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (t) => t * t * (3 - 2 * t);
 
-// Colour by speed relative to the open wind: blue (slow), teal, amber, red (fast). Written as plain sRGB (the shader does no conversion).
-const STOPS = [[0, 0x4a7bd0], [0.4, 0x2aa7a0], [0.7, 0xe3a31b], [1, 0xd9331f]];
-const LUT = new Float32Array(65 * 3);
-for (let i = 0; i <= 64; i++) {
-  const t = i / 64;
-  let a = STOPS[0], b = STOPS[STOPS.length - 1];
-  for (let s = 0; s < STOPS.length - 1; s++) if (t >= STOPS[s][0] && t <= STOPS[s + 1][0]) { a = STOPS[s]; b = STOPS[s + 1]; break; }
-  const u = b[0] === a[0] ? 0 : (t - a[0]) / (b[0] - a[0]);
-  for (let ch = 0; ch < 3; ch++) {
-    const sh = 16 - 8 * ch;
-    LUT[i * 3 + ch] = (((a[1] >> sh) & 255) * (1 - u) + ((b[1] >> sh) & 255) * u) / 255;
-  }
-}
-
-const VERT = `
-attribute vec3 aColor; attribute float aAlpha; uniform float uSize; varying vec3 vC; varying float vA;
-void main() { vC = aColor; vA = aAlpha; gl_PointSize = uSize; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const FRAG_LINE = `varying vec3 vC; varying float vA; void main() { gl_FragColor = vec4(vC, vA); }`;
-const FRAG_DOT = `varying vec3 vC; varying float vA;
-void main() { float r = length(gl_PointCoord - 0.5); if (r > 0.5) discard; gl_FragColor = vec4(vC, vA * smoothstep(0.5, 0.15, r)); }`;
-const material = (frag, size) => new THREE.ShaderMaterial({
-  vertexShader: VERT, fragmentShader: frag, transparent: true, depthWrite: false,
-  uniforms: { uSize: { value: size * (window.devicePixelRatio || 1) } },
+// One flat arrowhead in screen pixels: tip forward, about 5.5px long and 4.3px wide. +y in this frame is the velocity.
+const ARROW = [0, 4.0, -2.15, -1.6, 2.15, -1.6];
+const ARROW_VERT = `
+attribute vec2 aOffset; attribute vec3 aHeading; attribute float aAlpha;
+uniform vec2 uResolution; varying float vA;
+void main() {
+  vA = aAlpha;
+  if (aAlpha <= 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 ahead = projectionMatrix * modelViewMatrix * vec4(position + aHeading, 1.0);
+  vec2 dir = ahead.xy / ahead.w - clip.xy / clip.w;
+  float len = length(dir);
+  if (len < 1e-5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  dir /= len;
+  vec2 side = vec2(-dir.y, dir.x);
+  vec2 px = dir * aOffset.y + side * aOffset.x;
+  gl_Position = vec4(clip.xy + (px * 2.0 / uResolution) * clip.w, clip.z, clip.w);
+}`;
+// A trail segment as a 1px-wide screen-space quad. aEnd is 0 at the newer point and 1 at the older one; aSide is -1 or 1.
+const QUAD = [[0, -1], [0, 1], [1, 1], [0, -1], [1, 1], [1, -1]];
+const LINE_VERT = `
+attribute vec3 position; attribute vec3 aFrom; attribute vec3 aTo; attribute float aEnd; attribute float aSide; attribute float aA0; attribute float aA1;
+uniform vec2 uResolution; varying float vA;
+void main() {
+  vA = mix(aA0, aA1, aEnd);
+  vec4 c0 = projectionMatrix * modelViewMatrix * vec4(aFrom, 1.0);
+  vec4 c1 = projectionMatrix * modelViewMatrix * vec4(aTo, 1.0);
+  vec2 dir = c1.xy / c1.w - c0.xy / c0.w;
+  float len = length(dir);
+  if (len < 1e-6 || max(aA0, aA1) <= 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec2 nrm = vec2(-dir.y, dir.x) / len;
+  vec4 clip = aEnd < 0.5 ? c0 : c1;
+  vec2 px = nrm * aSide * 0.5;
+  gl_Position = vec4(clip.xy + (px * 2.0 / uResolution) * clip.w, clip.z, clip.w);
+}`;
+const FRAG = `varying float vA; void main() { gl_FragColor = vec4(${RED}, vA); }`;
+const drawn = (vert, uniforms) => new THREE.ShaderMaterial({
+  vertexShader: vert, fragmentShader: FRAG, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms,
 });
 
 // The solved flow with its velocities blurred over the neighbouring open voxels (a 3x3x3 mean), which removes the stair-steps of the grid.
@@ -186,19 +210,22 @@ export function createWindParticles() {
   const hist = new Float32Array(COUNT * TRAIL * 3);
   const speedNow = new Float32Array(COUNT);
 
-  let group = null, lineGeo = null, dotGeo = null, parent = null;
+  let group = null, lineGeo = null, lineMat = null, arrowGeo = null, arrowMat = null, parent = null;
   let curVox = null, curVersion = -1, token = 0, busy = false, seeded = false;
   const cache = new Map(); // wind direction -> blurred field
   let fieldA = null, fieldB = null, speedA = 1, speedB = 1, blend = 1, wantedKey = "";
   const v1 = [0, 0, 0], v2 = [0, 0, 0], tmp = [0, 0, 0];
+  const scratch = new THREE.Vector3();
+  const sx = new Float32Array(TRAIL), sy = new Float32Array(TRAIL), szN = new Float32Array(TRAIL);
+  const chainX = new Float32Array(TRAIL), chainY = new Float32Array(TRAIL), chainZ = new Float32Array(TRAIL), chainD = new Float32Array(TRAIL);
 
   const dispose = () => {
     if (group) {
       group.parent?.remove(group);
-      lineGeo.dispose(); dotGeo.dispose();
+      lineGeo.dispose(); arrowGeo.dispose();
       for (const o of group.children) o.material.dispose();
     }
-    group = lineGeo = dotGeo = parent = null;
+    group = lineGeo = lineMat = arrowGeo = arrowMat = parent = null;
   };
   const reset = () => {
     token++;
@@ -216,19 +243,32 @@ export function createWindParticles() {
   const build = (to) => {
     dispose();
     lineGeo = new THREE.BufferGeometry();
-    lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(COUNT * SEG * 6), 3));
-    lineGeo.setAttribute("aColor", new THREE.BufferAttribute(new Float32Array(COUNT * SEG * 6), 3));
-    lineGeo.setAttribute("aAlpha", new THREE.BufferAttribute(new Float32Array(COUNT * SEG * 2), 1));
-    dotGeo = new THREE.BufferGeometry();
-    dotGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(COUNT * 3), 3));
-    dotGeo.setAttribute("aColor", new THREE.BufferAttribute(new Float32Array(COUNT * 3), 3));
-    dotGeo.setAttribute("aAlpha", new THREE.BufferAttribute(new Float32Array(COUNT), 1));
-    const lines = new THREE.LineSegments(lineGeo, material(FRAG_LINE, 1));
-    const dots = new THREE.Points(dotGeo, material(FRAG_DOT, 3.2));
-    lines.frustumCulled = dots.frustumCulled = false;
-    lines.renderOrder = dots.renderOrder = 6;
+    const segVerts = SHOW_COUNT * SEG * 6;
+    const from = new Float32Array(segVerts * 3), dest = new Float32Array(segVerts * 3);
+    const end = new Float32Array(segVerts), side = new Float32Array(segVerts);
+    for (let s = 0; s < SHOW_COUNT * SEG; s++) for (let v = 0; v < 6; v++) { end[s * 6 + v] = QUAD[v][0]; side[s * 6 + v] = QUAD[v][1]; }
+    lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(segVerts * 3), 3));
+    lineGeo.setAttribute("aFrom", new THREE.BufferAttribute(from, 3));
+    lineGeo.setAttribute("aTo", new THREE.BufferAttribute(dest, 3));
+    lineGeo.setAttribute("aEnd", new THREE.BufferAttribute(end, 1));
+    lineGeo.setAttribute("aSide", new THREE.BufferAttribute(side, 1));
+    lineGeo.setAttribute("aA0", new THREE.BufferAttribute(new Float32Array(segVerts), 1));
+    lineGeo.setAttribute("aA1", new THREE.BufferAttribute(new Float32Array(segVerts), 1));
+    arrowGeo = new THREE.BufferGeometry();
+    const aPos = new Float32Array(SHOW_COUNT * 9), aHead = new Float32Array(SHOW_COUNT * 9), aOff = new Float32Array(SHOW_COUNT * 6), aAl = new Float32Array(SHOW_COUNT * 3);
+    for (let s = 0; s < SHOW_COUNT; s++) for (let v = 0; v < 3; v++) { aOff[(s * 3 + v) * 2] = ARROW[v * 2]; aOff[(s * 3 + v) * 2 + 1] = ARROW[v * 2 + 1]; }
+    arrowGeo.setAttribute("position", new THREE.BufferAttribute(aPos, 3));
+    arrowGeo.setAttribute("aHeading", new THREE.BufferAttribute(aHead, 3));
+    arrowGeo.setAttribute("aOffset", new THREE.BufferAttribute(aOff, 2));
+    arrowGeo.setAttribute("aAlpha", new THREE.BufferAttribute(aAl, 1));
+    arrowMat = drawn(ARROW_VERT, { uResolution: { value: new THREE.Vector2(1, 1) } });
+    lineMat = drawn(LINE_VERT, { uResolution: { value: new THREE.Vector2(1, 1) } });
+    const lines = new THREE.Mesh(lineGeo, lineMat);
+    const arrows = new THREE.Mesh(arrowGeo, arrowMat);
+    lines.frustumCulled = arrows.frustumCulled = false;
+    lines.renderOrder = arrows.renderOrder = 6;
     group = new THREE.Group();
-    group.add(lines, dots);
+    group.add(lines, arrows);
     parent = to;
     parent.add(group);
   };
@@ -396,7 +436,10 @@ export function createWindParticles() {
         fieldA = fieldB; speedA = speedB;
         fieldB = wanted; blend = fieldA ? 0 : 1; wantedKey = key;
       }
-      if (!fieldB) return cache.get(key) === null ? "The airflow for the particles could not be solved (see the console)." : "Solving the airflow for the particles…";
+      if (!fieldB) {
+        if (group) group.visible = false; // a reset or a new solve: nothing on screen until the new field is ready
+        return cache.get(key) === null ? "The airflow for the particles could not be solved (see the console)." : "Solving the airflow for the particles…";
+      }
       speedB = U * pace;
       if (blend < 1) { blend = Math.min(1, blend + dt / BLEND_SECONDS); if (blend >= 1) fieldA = null; }
 
@@ -409,9 +452,6 @@ export function createWindParticles() {
       // Fewer, larger steps when the air is fast relative to a voxel (and a hard cap, so a slow frame cannot stall the page).
       const top = (fieldB.maxSpeed || 2) * Math.max(speedB, fieldA ? speedA : 0);
       const steps = clamp(Math.ceil((top * dt) / (0.5 * vox.c)), 1, 4), h = dt / steps;
-
-      const lp = lineGeo.attributes.position.array, lc = lineGeo.attributes.aColor.array, la = lineGeo.attributes.aAlpha.array;
-      const dp = dotGeo.attributes.position.array, dc = dotGeo.attributes.aColor.array, da = dotGeo.attributes.aAlpha.array;
 
       for (let i = 0; i < COUNT; i++) {
         age[i] += dt;
@@ -439,22 +479,83 @@ export function createWindParticles() {
           hist.copyWithin(b + 6, b + 3, b + 3 * (TRAIL - 1));
           hist[b + 3] = x; hist[b + 4] = y; hist[b + 5] = z;
         }
+      }
 
+      // The same particles every frame (every SHOW_STRIDE-th one). Speed does not decide who is drawn.
+      group.visible = true;
+      group.updateWorldMatrix(true, false);
+      const viewW = renderer.domElement.clientWidth || 1, viewH = renderer.domElement.clientHeight || 1;
+      arrowMat.uniforms.uResolution.value.set(viewW, viewH);
+      lineMat.uniforms.uResolution.value.set(viewW, viewH);
+      const ap = arrowGeo.attributes.position.array, ah = arrowGeo.attributes.aHeading.array, aa = arrowGeo.attributes.aAlpha.array;
+      const lf = lineGeo.attributes.aFrom.array, lt = lineGeo.attributes.aTo.array, l0 = lineGeo.attributes.aA0.array, l1 = lineGeo.attributes.aA1.array;
+      const maxStep = ((fieldB.maxSpeed || 2) * Math.max(speedB, 0.1) * TRAIL_DT) * 6;
+      const project = (wx, wy, wz, p) => {
+        scratch.set(wx, wy, wz);
+        group.localToWorld(scratch);
+        scratch.project(camera);
+        sx[p] = (scratch.x * 0.5 + 0.5) * viewW;
+        sy[p] = (-scratch.y * 0.5 + 0.5) * viewH;
+        szN[p] = scratch.z;
+      };
+      for (let s = 0; s < SHOW_COUNT; s++) {
+        const i = s * SHOW_STRIDE;
+        const x = px[i], y = py[i], z = pz[i];
         const fade = clamp(Math.min(age[i] / FADE_IN, (life[i] - age[i]) / FADE_OUT), 0, 1) * (age[i] > 1e8 ? 0 : 1);
-        const li = Math.round(clamp(speedNow[i] / RAMP_AT, 0, 1) * 64) * 3, r = LUT[li], g = LUT[li + 1], bl = LUT[li + 2];
-        dp[i * 3] = x; dp[i * 3 + 1] = y; dp[i * 3 + 2] = z;
-        dc[i * 3] = r; dc[i * 3 + 1] = g; dc[i * 3 + 2] = bl;
-        da[i] = fade * 0.95;
+        const moving = velocity(vox, x, y, z, tmp);
+        const spd = Math.hypot(tmp[0], tmp[1], tmp[2]);
+        const still = !moving || spd < STILL * Math.max(speedB, 1e-6);
+        const headA = still ? 0 : fade * 0.75;
+        const inv = still ? 0 : 1 / spd;
+        for (let v = 0; v < 3; v++) {
+          const o = (s * 3 + v) * 3;
+          ap[o] = x; ap[o + 1] = y; ap[o + 2] = z;
+          ah[o] = tmp[0] * inv; ah[o + 1] = tmp[1] * inv; ah[o + 2] = tmp[2] * inv;
+          aa[s * 3 + v] = headA;
+        }
+        const b = i * TRAIL * 3;
+        let n = 0;
+        if (!still && fade > 0) {
+          project(hist[b], hist[b + 1], hist[b + 2], 0);
+          chainX[0] = hist[b]; chainY[0] = hist[b + 1]; chainZ[0] = hist[b + 2]; chainD[0] = 0;
+          n = 1;
+          let acc = 0;
+          for (let p = 1; p < TRAIL && acc < TRAIL_PX; p++) {
+            const src = b + p * 3, prev = b + (p - 1) * 3;
+            const dx = hist[src] - hist[prev], dy = hist[src + 1] - hist[prev + 1], dz = hist[src + 2] - hist[prev + 2];
+            if (Math.hypot(dx, dy, dz) > maxStep) break; // a respawn or a wrap: do not join the old position to the new one
+            project(hist[src], hist[src + 1], hist[src + 2], p);
+            if (szN[p] < -1 || szN[p] > 1 || szN[p - 1] < -1 || szN[p - 1] > 1) break;
+            const pix = Math.hypot(sx[p] - sx[p - 1], sy[p] - sy[p - 1]);
+            if (acc + pix <= TRAIL_PX || pix < 1e-4) {
+              chainX[n] = hist[src]; chainY[n] = hist[src + 1]; chainZ[n] = hist[src + 2]; chainD[n] = acc + pix;
+              n += 1; acc += pix;
+            } else {
+              const u = (TRAIL_PX - acc) / pix;
+              chainX[n] = hist[prev] + dx * u; chainY[n] = hist[prev + 1] + dy * u; chainZ[n] = hist[prev + 2] + dz * u;
+              chainD[n] = TRAIL_PX;
+              n += 1; acc = TRAIL_PX;
+            }
+          }
+        }
+        const total = n > 1 ? chainD[n - 1] : 0;
         for (let k = 0; k < SEG; k++) {
-          const o = (i * SEG + k) * 6, src = b + k * 3;
-          for (let q = 0; q < 6; q++) lp[o + q] = hist[src + q];
-          lc[o] = lc[o + 3] = r; lc[o + 1] = lc[o + 4] = g; lc[o + 2] = lc[o + 5] = bl;
-          la[(i * SEG + k) * 2] = fade * 0.5 * (1 - k / SEG);
-          la[(i * SEG + k) * 2 + 1] = fade * 0.5 * (1 - (k + 1) / SEG);
+          const on = k < n - 1 && total > 0.4;
+          const ax = on ? chainX[k] : x, ay = on ? chainY[k] : y, az = on ? chainZ[k] : z;
+          const bx = on ? chainX[k + 1] : x, by = on ? chainY[k + 1] : y, bz = on ? chainZ[k + 1] : z;
+          const a0 = on ? fade * 0.6 * (1 - chainD[k] / total) : 0;
+          const a1 = on ? fade * 0.6 * (1 - chainD[k + 1] / total) : 0;
+          for (let v = 0; v < 6; v++) {
+            const o = ((s * SEG + k) * 6 + v) * 3, vi = (s * SEG + k) * 6 + v;
+            lf[o] = ax; lf[o + 1] = ay; lf[o + 2] = az;
+            lt[o] = bx; lt[o + 1] = by; lt[o + 2] = bz;
+            l0[vi] = a0; l1[vi] = a1;
+          }
         }
       }
-      lineGeo.attributes.position.needsUpdate = lineGeo.attributes.aColor.needsUpdate = lineGeo.attributes.aAlpha.needsUpdate = true;
-      dotGeo.attributes.position.needsUpdate = dotGeo.attributes.aColor.needsUpdate = dotGeo.attributes.aAlpha.needsUpdate = true;
+      lineGeo.attributes.aFrom.needsUpdate = lineGeo.attributes.aTo.needsUpdate = true;
+      lineGeo.attributes.aA0.needsUpdate = lineGeo.attributes.aA1.needsUpdate = true;
+      arrowGeo.attributes.position.needsUpdate = arrowGeo.attributes.aHeading.needsUpdate = arrowGeo.attributes.aAlpha.needsUpdate = true;
       return blend < 1 ? "Turning the wind to the new time of year…" : "";
     },
   };

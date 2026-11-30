@@ -1,7 +1,7 @@
-import { mountExterior } from "./exterior/index.js?v=22";
-import { mountInterior } from "./interior/index.js?v=22";
-import { mountCirculation } from "./circulation/index.js?v=23";
-import { mountCost } from "./cost/index.js?v=22";
+import { mountExterior } from "./exterior/index.js?v=24";
+import { mountInterior } from "./interior/index.js?v=23";
+import { mountCirculation } from "./circulation/index.js?v=25";
+import { mountCost } from "./cost/index.js?v=24";
 
 mountExterior();
 mountInterior();

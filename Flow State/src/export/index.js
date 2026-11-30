@@ -5,11 +5,11 @@ import * as THREE from "three";
 import { $ } from "../core/dom.js?v=16";
 import { on } from "../core/events.js?v=16";
 import { getMassInfo, hasRoundedMass } from "../mass/model3dm.js?v=21";
-import { getFinishedTunnels, getShownMeshes } from "../erosion/exterior/index.js?v=22";
-import { settings as exteriorSettings } from "../erosion/exterior/panel.js?v=17";
-import { getCirculationPlan } from "../erosion/circulation/index.js?v=23";
+import { getFinishedTunnels, getShownMeshes } from "../erosion/exterior/index.js?v=24";
+import { settings as exteriorSettings } from "../erosion/exterior/panel.js?v=18";
+import { getCirculationPlan } from "../erosion/circulation/index.js?v=25";
 import { createCirculationView } from "../erosion/circulation/view.js?v=17";
-import { getFacade } from "../facades/index.js?v=24";
+import { getFacade } from "../facades/index.js?v=26";
 import { write3dm } from "./rhinoFile.js?v=16";
 
 const setStatus = (text) => ($("export-status").textContent = text);

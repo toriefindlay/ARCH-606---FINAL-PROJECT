@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { scene, camera, renderer, controls, onFrame } from "../../view/scene.js?v=19";
-import { settings as exteriorSettings } from "../exterior/panel.js?v=17";
+import { settings as exteriorSettings } from "../exterior/panel.js?v=18";
 import { on } from "../../core/events.js?v=16";
 import { SPACE_KINDS, getSpaces, getSelectedId, getGizmoMode, selectSpace, updateSpace, MIN_RADIUS } from "./spaces.js?v=16";
 
