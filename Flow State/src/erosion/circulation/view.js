@@ -3,8 +3,9 @@
 // Everything is marked solid (userData.solid), so the x-ray mode (exterior/view.js) leaves it as it is while the mass goes faint.
 import * as THREE from "three";
 
-const APART_FLOOR_COLOUR = 0xb9c2c9, APART_WALL_COLOUR = 0x7d8a94; // hallways with no route to an entrance
-const FLOOR_COLOUR = 0xf2c14e, WALL_COLOUR = 0xd9822b, CORE_COLOUR = 0x7a4f8f, STAIR_COLOUR = 0x4d3360, DOOR_COLOUR = 0x2f9e44;
+const FLOOR_COLOUR = 0x2455ff, WALL_COLOUR = 0x2455ff; // hallways joined to an entrance
+const APART_FLOOR_COLOUR = 0xf23b3b, APART_WALL_COLOUR = 0xf23b3b; // hallways with no route to an entrance
+const STAIR_COLOUR = 0xf5ff00, CORE_COLOUR = 0x7a4f8f, DOOR_COLOUR = 0x2f9e44;
 const LIFT = 2.4; // m: the lift's side
 const SLAB = 0.15; // m: a floor slab's thickness (also a flight of stairs)
 
@@ -51,7 +52,7 @@ export function createCirculationView() {
         out[which].add(mesh);
       }
       if (wallPos.length) {
-        const mesh = new THREE.Mesh(geometry(wallPos), new THREE.MeshLambertMaterial({ color: wallColour, side: THREE.DoubleSide, transparent: true, opacity: 0.5, depthWrite: false }));
+        const mesh = new THREE.Mesh(geometry(wallPos), new THREE.MeshLambertMaterial({ color: wallColour, side: THREE.DoubleSide }));
         mesh.renderOrder = 8;
         out[which].add(mesh);
       }
@@ -68,13 +69,15 @@ export function createCirculationView() {
     const gr = new THREE.Group();
     gr.position.set(ca * A[0] + cb * B[0], 0, ca * A[1] + cb * B[1]);
     gr.rotation.y = Math.atan2(-u[1], u[0]); // (its x axis along the long side)
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(Lx, H, Lz), new THREE.MeshLambertMaterial({ color: CORE_COLOUR, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+    const stairCore = c.kind !== "lift";
+    const shaftColour = stairCore ? STAIR_COLOUR : CORE_COLOUR;
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(Lx, H, Lz), new THREE.MeshLambertMaterial({ color: shaftColour, transparent: true, opacity: stairCore ? 0.35 : 0.16, side: THREE.DoubleSide, depthWrite: false }));
     shaft.position.y = y0 + H / 2;
     shaft.renderOrder = 8;
     shaft.userData.noExport = true; // (only a see-through marker of where the core is: it would hide the stair in an export)
     gr.userData.noExport = c.connected === false; // (the export holds only what is joined to an entrance)
     gr.add(shaft);
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(shaft.geometry), new THREE.LineBasicMaterial({ color: CORE_COLOUR }));
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(shaft.geometry), new THREE.LineBasicMaterial({ color: shaftColour }));
     edges.position.copy(shaft.position);
     gr.add(edges);
     if (c.kind === "lift") { // a lift core (main cores): the whole shaft is lifts, from the ground to the top, with the landing at every floor
@@ -111,7 +114,7 @@ export function createCirculationView() {
           flight.rotation.z = Math.atan2(dy, dx);
           gr.add(flight);
         }
-        const landing = new THREE.Mesh(new THREE.BoxGeometry(Lx - 2 * wall, SLAB, Lz - 2 * wall), new THREE.MeshLambertMaterial({ color: CORE_COLOUR, transparent: true, opacity: 0.5 }));
+        const landing = new THREE.Mesh(new THREE.BoxGeometry(Lx - 2 * wall, SLAB, Lz - 2 * wall), new THREE.MeshLambertMaterial({ color: STAIR_COLOUR }));
         landing.position.set(0, yt + SLAB / 2, 0); // (the floor of the storey above: the stair comes out through it)
         if (s + 1 < c.s1) gr.add(landing);
       }
@@ -158,7 +161,7 @@ export function createCirculationView() {
       }
       parent.add(group);
     },
-    // Shows or hides the hallways joined to an exit (amber) and the ones cut off from every exit (grey), each on its own. (The cores and the exits stay.)
+    // Shows or hides the hallways joined to an exit (blue) and the ones cut off from every exit (red), each on its own. (The stairs stay yellow.)
     // Cheap to call every frame, and kept for when the plan is drawn again.
     setParts(accessible, cutoff) {
       showAccessible = !!accessible; showCutoff = !!cutoff;

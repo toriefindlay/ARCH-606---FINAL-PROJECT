@@ -21,8 +21,8 @@ export function mountPanel(el, hooks = {}) {
     <label title="Draws the mass faint so that only the wind tunnels stay solid."><input type="checkbox" id="xray"> X-ray (mass faint, tunnels solid)</label>
     <label title="Shows the wind tunnels. Turn it off, with Circulation on, to see only the hallways and stairs." style="margin-left:18px"><input type="checkbox" id="show-tunnels"> Tunnels</label>
     <label title="Shows the hallways, stairs and lifts (planned under Circulation, once the tunnels are finished). Turn it off to see only the tunnels." style="margin-left:18px"><input type="checkbox" id="show-circulation"> Circulation (hallways and stairs)</label>
-    <label title="The hallways that are joined to a core or an exit on the ground floor: people can get to them (amber)." style="margin-left:36px"><input type="checkbox" id="show-accessible"> Accessible (amber)</label>
-    <label title="The hallways the tunnels cut off from every exit: there is room for them, but no stair reaches them (grey-blue)." style="margin-left:36px"><input type="checkbox" id="show-cutoff"> Cut off (grey-blue)</label>
+    <label title="The hallways that are joined to a core or an exit on the ground floor: people can get to them (blue)." style="margin-left:36px"><input type="checkbox" id="show-accessible"> Connected (blue)</label>
+    <label title="The hallways the tunnels cut off from every exit: there is room for them, but no stair reaches them (red)." style="margin-left:36px"><input type="checkbox" id="show-cutoff"> Disconnected (red)</label>
     <label title="Needs X-ray. Inside the faint mass, every storey gets a floor plan shaded by how well the wind tunnels cool that part of the floor." style="margin-left:18px"><input type="checkbox" id="cooling-data"> Cooling data (shade the floors by cooling)</label>
     <div id="cool-legend" style="display:none;margin:4px 0 8px 18px">
       <div style="height:22px;border:1px solid #181818;background:${coolingGradient()}"></div>

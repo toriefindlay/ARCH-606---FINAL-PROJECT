@@ -6,16 +6,17 @@ import { $ } from "../../core/dom.js?v=16";
 import { on } from "../../core/events.js?v=16";
 import { state, layers } from "../../core/state.js?v=16";
 import { onFrame } from "../../view/scene.js?v=19";
-import { getFinishedTunnels, setSkinCuts } from "../exterior/index.js?v=21";
+import { getFinishedTunnels, setSkinCuts } from "../exterior/index.js?v=22";
 import { STOREY } from "../exterior/tunnels.js?v=16";
-import { settings as exteriorSettings } from "../exterior/panel.js?v=16";
+import { settings as exteriorSettings, syncControls as syncExterior } from "../exterior/panel.js?v=17";
 import { planStructures } from "./structures.js?v=16";
-import { createCirculationView } from "./view.js?v=16";
+import { createCirculationView } from "./view.js?v=17";
 import { mountPanel, settings, setNote, setReport } from "./panel.js?v=16";
 
 const SETTLE = 300; // ms a changed control waits before the plan is made again (so that dragging a slider does not plan at every step)
 
 let view = null;
+let revealed = false; // the model shows the hallways once the feature is turned on; hiding them afterwards is the visibility switch
 let plan = null; // the plan as made, and the key of what it was made from
 let planKey = "";
 let wantKey = "", wantSince = 0;
@@ -77,6 +78,12 @@ function saveSnapshot() {
 }
 
 function frame() {
+  // Turning the feature on shows the hallways and stairs in the model. The visibility switch can hide them again afterwards.
+  if (settings.enabled && !revealed) {
+    exteriorSettings.showCirculation = true;
+    syncExterior();
+    revealed = true;
+  } else if (!settings.enabled) revealed = false;
   const finished = getFinishedTunnels();
   const wantMain = settings.enabled && settings.mode === "main";
   // the tunnels are only moved while the main cores are wanted: otherwise they are put back as they were
@@ -115,8 +122,8 @@ function frame() {
   // the skin is cut along the hallways where they reach it: only while the circulation is shown (else there would be openings with nothing behind them)
   const cutsOn = !!plan && exteriorSettings.showCirculation;
   setSkinCuts(cutsOn ? { frame: { A: plan.grid.A, B: plan.grid.B }, rects: plan.paths ?? [] } : null, cutsOn ? planKey : "");
-  view.setParts(exteriorSettings.showAccessible, exteriorSettings.showCutoff); // (which hallways: the amber ones, the grey ones, or both)
-  view.update(layers.model, plan, planKey, exteriorSettings.showCirculation); // (shown or hidden with the checkbox under X-ray, in Passive cooling)
+  view.setParts(exteriorSettings.showAccessible, exteriorSettings.showCutoff); // (which hallways: the blue ones, the red ones, or both)
+  view.update(layers.model, plan, planKey, exteriorSettings.showCirculation); // (shown with the feature, or hidden again from Passive cooling)
 }
 
 // The plan as it now stands (circulation/structures.js), or null while there is none: for the floor plans (floorplans/).
