@@ -39,7 +39,7 @@ export function mountPanel(el, { save = null } = {}) {
       </select>
     </label>
     <p id="circ-note" class="hint"></p>
-    <div id="circ-report" class="stats"></div>
+    <p class="hint" style="margin:8px 0"><button type="button" class="tool data-open">View data tables</button></p>
     <button type="button" class="tool" id="circ-save" title="Saves what the plan was made from (the tunnels, as a .json file) so that it can be looked at again elsewhere.">Save a snapshot of the tunnels (.json)</button>`;
   mounted = true;
   $("circ-save").addEventListener("click", () => save?.());
@@ -79,7 +79,9 @@ export function setNote(text) {
 // The lines of the report (what was planned, and what could not be): [string].
 export function setReport(lines) {
   if (!mounted) return;
-  const box = $("circ-report"), text = lines.join("\n");
+  const box = $("circ-report");
+  if (!box) return;
+  const text = lines.join("\n");
   if (box.dataset.text === text) return;
   box.dataset.text = text;
   box.replaceChildren(...lines.map((line) => { const p = document.createElement("p"); p.style.margin = "2px 0"; p.textContent = line; return p; }));

@@ -13,7 +13,7 @@ import { createTunnels, REACH } from "./tunnels.js?v=16";
 import { createVoxelMass } from "./voxelFlow.js?v=16";
 import { setActiveTunnels } from "./tunnelCut.js?v=16";
 import { renderPreview, patchMass, createTunnelView, setXray, setRounded } from "./view.js?v=20";
-import { mountPanel, settings, syncControls, setTunnelNote, setFloorRows, setWindOptions, setParticleNote, setParticleWindOptions } from "./panel.js?v=18";
+import { mountPanel, settings, syncControls, setTunnelNote, setFloorRows, setWindOptions, setParticleNote, setParticleWindOptions } from "./panel.js?v=19";
 import { createWindParticles } from "./windParticles.js?v=23";
 import { createCoolingView } from "./coolingView.js?v=16";
 import { getSpaces, spacesSignature } from "../interior/spaces.js?v=16";
@@ -331,6 +331,35 @@ export function setSkinShapes(shapes) {
 // The finished tunnels, read-only, for the hallways (erosion/circulation): null until the tunnels are done and fit the form.
 export function getFinishedTunnels() {
   return tunnels && form && tunnels.builtOn === form.version && tunnels.done ? tunnels : null;
+}
+
+// The cooling numbers the floor table used to spell out, with the same tunnelStats the sidebar read.
+export function getCoolingResult() {
+  const mass = getMassInfo();
+  if (!settings.erodeTunnels) return { status: "not-calculated", note: "Turn on wind tunnels to calculate cooling.", result: null };
+  if (!mass) return { status: "not-calculated", note: "Place a .3dm mass to cut wind tunnels through.", result: null };
+  const t = tunnels && form && tunnels.builtOn === form.version ? tunnels : null;
+  if (!t || !t.done) return { status: "calculating", note: "Wearing the tunnels.", result: null };
+  const cool = tunnelStats?.cooling;
+  const ready = !!(tunnelStats && tunnelStats.mean > 0 && cool);
+  if (!ready) return { status: "calculating", note: "Working out the airflow.", result: null };
+  const w = tunnelWinds;
+  const stale = !!(w && t.stale(w.dir));
+  return {
+    status: stale ? "out-of-date" : "current",
+    note: stale ? "Working out the airflow." : "",
+    result: {
+      building: "Whole structure",
+      massings: mass.count,
+      wind: w ? { label: w.label, from: w.from, meanTemp: w.meanTemp ?? null } : null,
+      tunnelAir: tunnelStats.mean,
+      mean: cool.mean,
+      evenness: cool.evenness,
+      avg: Array.from(cool.avg),
+      coverage: Array.from(cool.coverage),
+      reach: REACH,
+    },
+  };
 }
 
 // The skin and the tunnels' walls as drawn now (see tunnelMesh.js), for exporting.

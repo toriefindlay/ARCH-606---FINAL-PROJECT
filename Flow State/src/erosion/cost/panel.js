@@ -9,17 +9,13 @@ let mounted = false;
 
 export function mountPanel(el, { onPrice = () => {}, onCalib = () => {}, onExport = () => {} } = {}) {
   el.innerHTML = `
-    <p class="hint" style="margin-top:0">What the wind tunnels' passive cooling would save against paying for air conditioning, for this building's size, and the climate, currency and electricity price of the site. An estimate: the assumptions are listed below.</p>
+    <p class="hint" style="margin-top:0">What the wind tunnels' passive cooling would save against paying for air conditioning, for this building's size, and the climate, currency and electricity price of the site. An estimate. The results and assumptions are in Data tables.</p>
     <p id="cost-note" class="hint"></p>
-    <div id="cost-result" class="stats"></div>
+    <p class="hint" style="margin:8px 0"><button type="button" class="tool data-open">View data tables</button></p>
     <label title="Electricity price for commercial buildings, in the site's currency, per kWh. It starts at a rough typical price for the region: type your own to use it instead.">Electricity price <output id="cost-price-cur"></output> per kWh
       <input type="number" id="cost-price" min="0" step="0.01">
     </label>
     <button type="button" class="tool" id="cost-price-reset" style="width:100%;margin-bottom:8px">Use the region's typical price</button>
-    <details id="cost-assumptions" style="margin:0 0 8px">
-      <summary style="cursor:pointer;font-weight:600;font-size:13px">Assumptions</summary>
-      <div id="cost-assumptions-body" class="hint"></div>
-    </details>
     <details id="cost-check" style="margin:0 0 8px">
       <summary style="cursor:pointer;font-weight:600;font-size:13px">Check and calibrate</summary>
       <p class="hint" style="margin-top:4px">Export every hour of the estimate and the building it was worked out for, run the same building in a full simulation (EnergyPlus through Honeybee, see VALIDATION.md), then scale this estimate to match. The factors are saved with the site.</p>
@@ -62,8 +58,6 @@ export function show({ note = "", html = "", assumptions = "", currency = "", pr
   if (!mounted) return;
   const set = (id, key, v) => { const e = $(id); if (e[key] !== v) e[key] = v; };
   set("cost-note", "textContent", note);
-  set("cost-result", "innerHTML", html);
-  set("cost-assumptions-body", "innerHTML", assumptions);
   set("cost-price-cur", "textContent", currency);
   const field = $("cost-price");
   if (price != null && document.activeElement !== field) field.value = String(Math.round(price * 1000) / 1000);

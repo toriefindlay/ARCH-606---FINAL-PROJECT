@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Flow State</title>
-  <link rel="stylesheet" href="style.css?v=30">
+  <link rel="stylesheet" href="style.css?v=32">
   <script type="importmap">
     {
       "imports": {
@@ -31,6 +31,7 @@
           <p id="export-status" class="hint" role="status"></p>
         </div>
       </div>
+      <button type="button" id="open-data" class="tool" title="Heating, cooling, cost, and circulation results">Data tables</button>
       <button type="button" id="open-render" class="tool" title="A realistic orbiting render of the building, or of its interior systems alone">Render</button>
       <button type="button" id="export-3dm" class="tool" title="Download the massing, wind tunnels, connected circulation and facade as separate meshes on their own layers">Export</button>
       <button id="save-site" type="button" class="tool">Save site</button>
@@ -268,6 +269,13 @@
     <div class="blank load-c" aria-hidden="true"></div>
   </section>
 
+  <section id="data-view" class="hidden" aria-label="Data tables">
+    <div class="data-bar">
+      <button type="button" id="data-back">Back to model</button>
+    </div>
+    <div id="data-body"></div>
+  </section>
+
   <section id="render-view" class="hidden" aria-label="Render view">
     <div class="render-bar">
       <div class="render-modes" role="group" aria-label="What to show">
@@ -292,6 +300,6 @@
     </div>
   </section>
 
-  <script type="module" src="src/main.js?v=38""></script>
+  <script type="module" src="src/main.js?v=39"></script>
 </body>
 </html>

@@ -30,10 +30,7 @@ export function mountPanel(el, hooks = {}) {
       <div style="font-size:11px;color:#626262;line-height:1.35">Cooling just above the floor: 100% = as much as right beside a tunnel carrying the open wind, fading to 0% three metres away. <b>${COOLED_AT}% and above counts as fully cooled; less counts in proportion.</b> Red: little or none; blue: fully cooled. (The colour scale stops at ${COOLING_MAX}%: anything above is the darkest blue.)</div>
     </div>
     <p id="tunnel-note" class="hint" style="margin:0 0 6px"></p>
-    <details id="floor-data" open style="margin:0 0 8px">
-      <summary style="cursor:pointer;font-weight:600;font-size:13px">Floor data (open a pair of floors for its numbers)</summary>
-      <div id="floor-rows"></div>
-    </details>
+    <p class="hint" style="margin:0 0 8px"><button type="button" class="tool data-open">View data tables</button></p>
     <div class="tools">
       <button type="button" class="tool" id="erode-play">Pause</button>
     </div>

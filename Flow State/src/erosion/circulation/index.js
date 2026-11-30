@@ -6,12 +6,12 @@ import { $ } from "../../core/dom.js?v=16";
 import { on } from "../../core/events.js?v=16";
 import { state, layers } from "../../core/state.js?v=16";
 import { onFrame } from "../../view/scene.js?v=19";
-import { getFinishedTunnels, setSkinCuts } from "../exterior/index.js?v=24";
+import { getFinishedTunnels, setSkinCuts } from "../exterior/index.js?v=25";
 import { STOREY } from "../exterior/tunnels.js?v=16";
-import { settings as exteriorSettings, syncControls as syncExterior } from "../exterior/panel.js?v=18";
+import { settings as exteriorSettings, syncControls as syncExterior } from "../exterior/panel.js?v=19";
 import { planStructures } from "./structures.js?v=16";
 import { createCirculationView } from "./view.js?v=17";
-import { mountPanel, settings, setNote, setReport } from "./panel.js?v=16";
+import { mountPanel, settings, setNote, setReport } from "./panel.js?v=17";
 
 const SETTLE = 300; // ms a changed control waits before the plan is made again (so that dragging a slider does not plan at every step)
 
@@ -128,6 +128,14 @@ function frame() {
 
 // The plan as it now stands (circulation/structures.js), or null while there is none: for the floor plans (floorplans/).
 export const getCirculationPlan = () => (settings.enabled ? plan : null);
+
+// Whether the plan on screen is the one for the current settings. The plan object is unchanged.
+export function getCirculationState() {
+  if (!settings.enabled) return { status: "not-calculated", plan: null, mode: settings.mode };
+  if (wantKey && wantKey !== planKey) return { status: plan ? "out-of-date" : "calculating", plan, mode: settings.mode };
+  if (plan && planKey) return { status: "current", plan, mode: settings.mode };
+  return { status: "not-calculated", plan: null, mode: settings.mode };
+}
 
 export function mountCirculation() {
   view = createCirculationView();

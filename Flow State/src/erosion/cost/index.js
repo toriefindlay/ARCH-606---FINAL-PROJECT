@@ -10,14 +10,14 @@ import { state } from "../../core/state.js?v=16";
 import { on } from "../../core/events.js?v=16";
 import { registerPersist } from "../../core/persist.js?v=16";
 import { onFrame } from "../../view/scene.js?v=19";
-import { getFinishedTunnels } from "../exterior/index.js?v=24";
+import { getFinishedTunnels } from "../exterior/index.js?v=25";
 import { STOREY, REACH } from "../exterior/tunnels.js?v=16";
 import { solveFlow } from "../exterior/voxelFlow.js?v=16";
 import { requestWind, getCoolingHours, getHourlyWeather, downwind } from "../../site/wind.js?v=21";
 import { compass } from "../../site/sun.js?v=19";
 import { regionOf, estimate, ASSUMPTIONS } from "./rules.js?v=16";
 import { HOURLY, ENVELOPE, HOUR_COLUMNS, terrainOf, heightFactor, windAirflow, stackPaths, stackFlow, envelopeOf, simulateYear } from "./hourly.js?v=16";
-import { mountPanel, settings, show, syncCalib } from "./panel.js?v=16";
+import { mountPanel, settings, show, syncCalib } from "./panel.js?v=17";
 
 const DIRS = [0, 45, 90, 135, 180, 225, 270, 315]; // the winds solved for, by the direction they come from
 const COVER_RADIUS = 150; // m round the pin within which the map's buildings set the terrain (how much they slow the wind)
@@ -28,11 +28,11 @@ let air = null, run = "";
 let built = null, builtKey = ""; // { env, terrain, cover, heights } for the current network and site
 let year = null, noNight = null, yearKey = ""; // simulateYear() for the current network and weather, and again with the tunnels shut at night
 let inputs = null; // what the last estimate was worked out from, for the export
+let published = { status: "not-calculated", note: "Open a site and place a mass first.", result: null };
 
-const money = (v, currency) => {
-  try { return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: v >= 100 ? 0 : 2 }).format(v); } catch { return `${currency} ${v.toFixed(0)}`; }
-};
-const num = (v, d = 0) => v.toLocaleString(undefined, { maximumFractionDigits: d });
+// The same estimate the panel used to write as paragraphs, kept as numbers for the data tables.
+export const getCostResult = () => published;
+
 const pct = (v) => `${(100 * v).toFixed(0)}%`;
 
 // How much of the ground within COVER_RADIUS of the pin the map's buildings cover (0 to 1).
@@ -72,13 +72,18 @@ async function solveWinds(t, key) {
   lastKey = "";
 }
 
+function publish(status, note, result) {
+  published = { status, note, result: status === "current" ? result : status === "out-of-date" ? (result ?? published.result) : null };
+  show({ note, html: "", assumptions: "", currency: result?.currency ?? published.result?.currency ?? "", price: result?.price ?? null });
+}
+
 function frame() {
   const site = state.site, t = getFinishedTunnels();
-  if (!site) { lastKey = ""; return show({ note: "Open a site and place a mass first." }); }
-  if (!t) { lastKey = ""; run = ""; return show({ note: "Waiting for the wind tunnels to finish (turn them on under Passive cooling)." }); }
+  if (!site) { lastKey = ""; return publish("not-calculated", "Open a site and place a mass first.", null); }
+  if (!t) { lastKey = ""; run = ""; return publish("not-calculated", "Waiting for the wind tunnels to finish (turn them on under Passive cooling).", null); }
   requestWind();
   const climate = getCoolingHours(ASSUMPTIONS.base), weather = getHourlyWeather();
-  if (!climate || !weather) { lastKey = ""; return show({ note: "Loading the site's weather…" }); }
+  if (!climate || !weather) { lastKey = ""; return publish("calculating", "Loading the site's weather…", null); }
 
   const netKey = `${t.id}|${t.version}|${t.vox.version}`;
   if (run !== netKey) solveWinds(t, netKey);
@@ -91,7 +96,8 @@ function frame() {
 
   if (!done) {
     const n = air?.key === netKey ? air.dirs.length : 0;
-    return show({ note: `Working out the airflow through the tunnels for every wind: ${n} of ${DIRS.length} directions done (from ${compass(DIRS[Math.min(n, DIRS.length - 1)])} next)…`, price, currency: region.currency });
+    const note = `Working out the airflow through the tunnels for every wind: ${n} of ${DIRS.length} directions done (from ${compass(DIRS[Math.min(n, DIRS.length - 1)])} next)…`;
+    return publish(published.result ? "out-of-date" : "calculating", note, published.result ? { ...published.result, price, currency: region.currency } : null);
   }
   // (the building and the year are worked out when the tunnels change, not when only the price does)
   const bk = `${netKey}|${site.lat}|${site.lon}`;
@@ -105,7 +111,7 @@ function frame() {
     };
   }
   const { env, cover, terrain, heights } = built;
-  if (!env.floorArea) return show({ note: "The mass has no floor area to cool." });
+  if (!env.floorArea) return publish("not-calculated", "The mass has no floor area to cool.", null);
   const calib = { need: settings.needScale, air: settings.airScale };
   const yk = `${bk}|${climate.year}|${calib.need}|${calib.air}`;
   if (yearKey !== yk) {
@@ -117,7 +123,6 @@ function frame() {
 
   const r = estimate({ thermal: year.load, savedThermal: year.saved, price });
   const cur = region.currency, h = HOURLY, E = ENVELOPE, area = env.floorArea;
-  const thermal = r.thermal || 1;
   // the airflow check, for the wind that drives the most air through the tunnels
   const main = air.dirs.reduce((best, d) => (d.potential > best.potential ? d : best), air.dirs[0]);
   const stack5 = stackFlow(air.stack, 26, 21);
@@ -125,53 +130,46 @@ function frame() {
   const night = Math.max(0, year.saved - noNight.saved);
   const calibrated = calib.need !== 1 || calib.air !== 1;
 
-  const rows = [
-    ["Site", `${site.lat.toFixed(2)}, ${site.lon.toFixed(2)}: ${region.name}, prices in ${cur}`],
-    ["Building", `${num(area)} m² of floor on ${t.storeys} storeys; ${num(year.zone.walls)} m² of wall (${num(year.zone.windows)} m² of it glass), ${num(year.zone.roof)} m² of roof`],
-    ["Climate", `${num(climate.hours)} hours a year above ${ASSUMPTIONS.base} °C (${climate.year}), mean ${climate.mean.toFixed(1)} °C`],
-    ["Wind at the building", `${terrain.name} (buildings cover ${pct(cover)} of the ground within ${COVER_RADIUS} m): ×${heights[0].toFixed(2)} of the 10 m wind at floor 1, ×${heights[heights.length - 1].toFixed(2)} at floor ${heights.length}`],
-    ["Airflow check", `wind from ${compass(main.from)}, per m/s: potential flow ${main.potential.toFixed(1)} m³/s, opening pressures ${main.orifice.toFixed(1)} m³/s${main.orifice < main.potential ? " (the lower is used)" : ""}; rising warm air ${stack5.toFixed(1)} m³/s at 5 K warmer inside`],
-    ["Cooling needed", `${num(year.load)} kWh a year with air conditioning (${num(year.load / area, 1)} kWh/m², peak ${num(year.peak / 1000)} kW), ${pct(year.latent / (year.load || 1))} of it drying the air`],
-    ["Air-conditioning bill", `${num(r.electric)} kWh of electricity, ${money(r.bill, cur)} a year (${money(r.bill / area, cur)} per m²)`],
-    ["Tunnels open", `${num(year.open)} hours a year (${num(year.openNight)} of them at night), ${year.flow.toFixed(1)} m³/s of air on average`],
-    ["Saved by cool outside air", `${pct(year.vent / thermal)} of the cooling (${num(year.vent)} kWh): working hours the building stays comfortable on the tunnels alone`],
-    ["Saved by the breeze", `${pct(year.breeze / thermal)} (${num(year.breeze)} kWh): warm hours when the moving air keeps people comfortable`],
-    ["Night cooling", `${num(night)} kWh of those savings come from opening the tunnels at night to cool the structure (${pct(night / thermal)} of the cooling)`],
-  ];
-  if (calibrated) rows.push(["Calibrated", `cooling need × ${calib.need}, tunnel airflow × ${calib.air} (under Check and calibrate)`]);
+  const savedThermal = r.thermal * r.share;
   const all = year.comfort.reduce((s, c) => ({ occupied: s.occupied + c.occupied, still: s.still + c.still, breeze: s.breeze + c.breeze, cold: s.cold + c.cold, humid: s.humid + c.humid }), { occupied: 0, still: 0, breeze: 0, cold: 0, humid: 0 });
-  const comfortLine = all.occupied
-    ? `<div style="margin-top:6px"><b>Working hours comfortable without air conditioning</b>: ${pct((all.still + all.breeze) / all.occupied)} (${pct(all.breeze / all.occupied)} of them thanks to the breeze); ${pct(all.humid / all.occupied)} too humid, ${pct(all.cold / all.occupied)} too cool, needing heating</div>` +
-      `<details style="margin:2px 0 0"><summary style="cursor:pointer;font-size:12px">By floor</summary>` +
-      year.comfort.map((c, s) => c.occupied ? `<div>Floor ${s + 1}: ${pct((c.still + c.breeze) / c.occupied)} (breeze ${pct(c.breeze / c.occupied)})</div>` : "").join("") +
-      `</details>`
-    : "";
-  const html =
-    rows.map(([k, v]) => `<div><b>${k}</b>: ${v}</div>`).join("") +
-    comfortLine +
-    `<div style="margin-top:6px;font-size:15px"><b>Saved each year: ${money(r.saved, cur)}</b> (${num(r.savedKWh)} kWh of electricity, ${pct(r.share)} of the bill)</div>` +
-    r.totals.map((x) => `<div><b>Over ${x.years} years</b>: ${money(x.saved, cur)}</div>`).join("") +
-    (noSun || noDew ? `<div class="note">No ${noSun ? "sunshine" : ""}${noSun && noDew ? " or " : ""}${noDew ? "humidity" : ""} data for this site yet: reload the page to fetch it. Until then it is left out.</div>` : "");
   const a = ASSUMPTIONS;
-  const assumptions =
-    `<ul style="margin:4px 0 0 16px;padding:0">` +
-    `<li>Worked out hour by hour over ${climate.year}'s weather: temperature, wind and sunshine from hourly reanalysis (regional, not measured on site).</li>` +
-    `<li>Building: one thermal zone (ISO 13790 hourly model) with the walls, roof and floor measured from the massing, ${pct(E.wwr)} of the walls glazed. U-values (W/m²K): walls ${E.uWall}, windows ${E.uWin}, roof ${E.uRoof}, ground floor ${E.uGround}. Glass lets through ${E.g} of the sun, blinds ${pct(E.shade)} of that. Medium thermal mass.</li>` +
-    `<li>Use: ${E.gainsOn} W/m² from people, lights and equipment ${h.occupied[0]}:00 to ${h.occupied[1]}:00 local solar time every day (${E.gainsOff} W/m² otherwise), fresh air ${E.freshAir * 1000} l/s per m² then, ${E.infiltration} air changes an hour of leakage.</li>` +
-    `<li>Reference: sealed and air-conditioned to ${h.setpoint} °C on working hours. Its cooling, at ${a.cop} kWh of cooling per kWh of electricity, is the bill.</li>` +
-    `<li>Tunnel building, no air conditioning: the tunnels open when outside air is at least ${h.minDelta} K cooler than inside (and inside is above ${h.ventMinIndoor} °C), at night too, so the structure is cooled for the next day; and on working hours when outside is no warmer than the breeze can make comfortable. The night cooling's share is found by running the year again with the tunnels shut at night.</li>` +
-    `<li>Humidity: from the hourly dew point. The reference also dries the air it brings in down to ${pct(h.setRH)} relative humidity at ${h.setpoint} °C, and removes the ${E.latentOn} W/m² of moisture people give off. Inside the tunnel building the humidity is the outside air's plus that moisture; a working hour above ${h.humidMax} kg of water per kg of air (a dew point of about 17 °C) needs the air conditioning to dry the air, so saves nothing.</li>` +
-    `<li>Comfort: ASHRAE 55's adaptive limit (80% acceptable, from the mean of the previous 7 days), raised by up to 2.2 K by the air speed people feel. That air speed fades from the tube's own speed beside it to nothing ${REACH} m away (further for wider tubes). A working hour saves the reference's cooling for the share of the floor that is comfortable.</li>` +
-    `<li>Airflow: the potential flow solved for 8 wind directions (each hour uses the two either side of its wind), the openings passing ${h.cd} of it, capped by the flow the pressure difference across the openings can drive. Wind is brought to each floor's height with the ASHRAE profile for the terrain. Warm air rising through tunnels that link floors adds to it (combined as the square root of the sum of squares).</li>` +
-    `<li>The electricity price is a rough typical commercial price for the region, taken to rise ${(100 * a.priceGrowth).toFixed(0)}% a year in the long totals; type your own above.</li>` +
-    `<li>Checked against hand calculations (tests/hourly-checks.html), not yet against a full simulation: see Check and calibrate and VALIDATION.md.</li>` +
-    `<li>Not counted: heating, the cost of building the tunnels, fans, dampers, maintenance, the floor the tunnels take up, or shading by neighbouring buildings. Walls turned to the grid are measured as steps, so a little too long.</li></ul>`;
-  show({ html, assumptions, currency: cur, price, note: "" });
+  const assumptions = [
+    `Worked out hour by hour over ${climate.year}'s weather: temperature, wind and sunshine from hourly reanalysis (regional, not measured on site).`,
+    `Building: one thermal zone (ISO 13790 hourly model) with the walls, roof and floor measured from the massing, ${pct(E.wwr)} of the walls glazed. U-values (W/m²K): walls ${E.uWall}, windows ${E.uWin}, roof ${E.uRoof}, ground floor ${E.uGround}. Glass lets through ${E.g} of the sun, blinds ${pct(E.shade)} of that. Medium thermal mass.`,
+    `Use: ${E.gainsOn} W/m² from people, lights and equipment ${h.occupied[0]}:00 to ${h.occupied[1]}:00 local solar time every day (${E.gainsOff} W/m² otherwise), fresh air ${E.freshAir * 1000} l/s per m² then, ${E.infiltration} air changes an hour of leakage.`,
+    `Reference: sealed and air-conditioned to ${h.setpoint} °C on working hours. Its cooling, at ${a.cop} kWh of cooling per kWh of electricity, is the bill.`,
+    `Tunnel building, no air conditioning: the tunnels open when outside air is at least ${h.minDelta} K cooler than inside (and inside is above ${h.ventMinIndoor} °C), at night too, so the structure is cooled for the next day; and on working hours when outside is no warmer than the breeze can make comfortable. The night cooling's share is found by running the year again with the tunnels shut at night.`,
+    `Humidity: from the hourly dew point. The reference also dries the air it brings in down to ${pct(h.setRH)} relative humidity at ${h.setpoint} °C, and removes the ${E.latentOn} W/m² of moisture people give off. Inside the tunnel building the humidity is the outside air's plus that moisture; a working hour above ${h.humidMax} kg of water per kg of air (a dew point of about 17 °C) needs the air conditioning to dry the air, so saves nothing.`,
+    `Comfort: ASHRAE 55's adaptive limit (80% acceptable, from the mean of the previous 7 days), raised by up to 2.2 K by the air speed people feel. That air speed fades from the tube's own speed beside it to nothing ${REACH} m away (further for wider tubes). A working hour saves the reference's cooling for the share of the floor that is comfortable.`,
+    `Airflow: the potential flow solved for 8 wind directions (each hour uses the two either side of its wind), the openings passing ${h.cd} of it, capped by the flow the pressure difference across the openings can drive. Wind is brought to each floor's height with the ASHRAE profile for the terrain. Warm air rising through tunnels that link floors adds to it (combined as the square root of the sum of squares).`,
+    `The electricity price is a rough typical commercial price for the region, taken to rise ${(100 * a.priceGrowth).toFixed(0)}% a year in the long totals; type your own in the sidebar.`,
+    `Checked against hand calculations (tests/hourly-checks.html), not yet against a full simulation: see Check and calibrate and VALIDATION.md.`,
+    `Not counted: heating, the cost of building the tunnels, fans, dampers, maintenance, the floor the tunnels take up, or shading by neighbouring buildings. Walls turned to the grid are measured as steps, so a little too long.`,
+  ];
+  publish("current", "", {
+    currency: cur, region: region.name, price, lat: site.lat, lon: site.lon, weatherYear: climate.year,
+    area, storeys: t.storeys, walls: year.zone.walls, windows: year.zone.windows, roof: year.zone.roof,
+    climateHours: climate.hours, climateBase: ASSUMPTIONS.base, climateMean: climate.mean,
+    terrain: terrain.name, cover, heights,
+    airflow: { from: main.from, potential: main.potential, orifice: main.orifice, stack5 },
+    thermal: r.thermal, savedThermal, sensible: year.sensible, latent: year.latent, intensity: area ? r.thermal / area : null,
+    electric: r.electric, savedKWh: r.savedKWh, peakW: year.peak,
+    bill: r.bill, saved: r.saved, share: r.share, totals: r.totals, priceGrowth: a.priceGrowth,
+    vent: year.vent, breeze: year.breeze, night, open: year.open, openNight: year.openNight, flow: year.flow,
+    comfort: all, comfortFloors: year.comfort,
+    calibrated: calibrated ? { need: calib.need, air: calib.air } : null,
+    assumptions,
+    missing: [noSun ? "sunshine" : "", noDew ? "humidity" : ""].filter(Boolean),
+  });
 }
 
 // Downloads every hour of the estimate (.csv) and what it was worked out from (.json), for checking against a full simulation (VALIDATION.md).
 function exportHourly() {
-  if (!inputs) return show({ note: "Nothing to export yet: wait for the estimate to finish." });
+  if (!inputs) {
+    const note = document.getElementById("cost-note");
+    if (note) note.textContent = "Nothing to export yet: wait for the estimate to finish.";
+    return;
+  }
   const rec = simulateYear({ ...inputs, record: true });
   const csv = [HOUR_COLUMNS.join(","), ...rec.hours.map((r) => r.join(","))].join("\n");
   const { env, heights, terrain, cover, storeys, calib, lat, lon, year: y } = inputs;

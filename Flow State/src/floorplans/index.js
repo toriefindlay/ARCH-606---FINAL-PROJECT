@@ -7,8 +7,8 @@ import { $ } from "../core/dom.js?v=16";
 import { on } from "../core/events.js?v=16";
 import { onFrame } from "../view/scene.js?v=19";
 import { getMassInfo } from "../mass/model3dm.js?v=21";
-import { getFinishedTunnels } from "../erosion/exterior/index.js?v=24";
-import { getCirculationPlan } from "../erosion/circulation/index.js?v=25";
+import { getFinishedTunnels } from "../erosion/exterior/index.js?v=25";
+import { getCirculationPlan } from "../erosion/circulation/index.js?v=26";
 import { drawFloorPlans } from "./draw.js?v=16";
 import { lettering } from "./lettering.js?v=16";
 
@@ -106,6 +106,15 @@ function rebuild(sheets) {
 
 function show(on) {
   $("floorplans").classList.toggle("hidden", !on);
+}
+
+// Floor area already measured for the sheets on screen. Empty unless those sheets match the current circulation plan.
+export function getFloorSheetFacts() {
+  const live = drawn != null && drawn === getCirculationPlan();
+  return {
+    status: live ? "current" : wanted && wanted !== drawn ? "calculating" : "not-calculated",
+    sheets: live ? cards.map(({ sheet }) => ({ level: sheet.level, area: sheet.area })) : [],
+  };
 }
 
 function clear() {
