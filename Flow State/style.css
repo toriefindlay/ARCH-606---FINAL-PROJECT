@@ -32,7 +32,7 @@ button { cursor: pointer; }
   height: 100dvh;
   display: grid;
   grid-template-columns: minmax(0, 2.9fr) minmax(280px, 1fr);
-  grid-template-rows: 60px 48px auto minmax(0, 1fr);
+  grid-template-rows: auto 48px auto minmax(0, 1fr);
   gap: 1px;
   background: var(--ink);
 }
@@ -41,7 +41,7 @@ button { cursor: pointer; }
   grid-column: 1 / -1;
   grid-row: 1;
   display: grid;
-  grid-template-columns: minmax(132px, 180px) minmax(0, 1fr) 108px 108px 112px 96px 44px;
+  grid-template-columns: max-content minmax(0, 1fr) 108px 92px 96px 96px max-content 48px;
   gap: 1px;
   background: var(--ink);
   min-width: 0;
@@ -65,8 +65,8 @@ button { cursor: pointer; }
   justify-content: center;
   align-items: flex-start;
   gap: 0;
-  padding: 0;
-  overflow: hidden;
+  padding: 4px 8px;
+  overflow: visible;
   background-color: #fff;
   background-image:
     linear-gradient(to right, rgba(242, 59, 59, 0.4) 1px, transparent 1px),
@@ -75,42 +75,47 @@ button { cursor: pointer; }
   background-position: 0 0;
 }
 .identity-card {
+  width: fit-content;
   max-width: 100%;
-  padding: 8px;
-  background: transparent;
+  min-width: 0;
+  padding: 4px 8px;
+  background: #fff;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 #save-name {
-  width: auto;
+  display: block;
+  width: 100%;
   max-width: 100%;
+  min-width: 0;
   field-sizing: content;
+  resize: none;
+  overflow: hidden;
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
+  font: inherit;
   font-size: 14px;
   font-weight: 400;
+  line-height: 1.35;
+  color: inherit;
   outline: none;
 }
 #site-readout,
 #save-status,
 #export-status {
   margin: 0;
+  max-width: 100%;
   font-family: var(--mono);
   font-size: 11px;
+  line-height: 1.45;
   letter-spacing: 0.02em;
   color: var(--note);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#save-status,
-#export-status {
   white-space: normal;
   overflow: visible;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 #save-status:empty,
 #export-status:empty { display: none; }
@@ -122,6 +127,7 @@ button { cursor: pointer; }
   letter-spacing: 0.12em;
   font-size: 12px;
   font-weight: 400;
+  white-space: nowrap;
 }
 #mast > button:hover { background: var(--blue); color: #fff; }
 
@@ -1031,6 +1037,9 @@ button { cursor: pointer; }
     background: transparent;
   }
   .mark, .identity { grid-column: 1 / -1; min-height: 48px; }
+  .mark { padding-right: 56px; }
+  #mast > button { padding: 10px 8px; }
+  #mast > button:last-of-type { grid-column: 1 / -1; }
   #stats { order: 1; }
   #quick { order: 2; }
   #quick .qa-keys { grid-template-columns: repeat(3, minmax(0, 1fr)); }

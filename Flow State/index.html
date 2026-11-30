@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Flow State</title>
-  <link rel="stylesheet" href="style.css?v=33">
+  <link rel="stylesheet" href="style.css?v=36">
   <script type="importmap">
     {
       "imports": {
@@ -25,7 +25,7 @@
       <p class="mark">Flow State</p>
       <div class="identity">
         <div class="identity-card">
-          <input type="text" id="save-name" placeholder="Name this site" maxlength="60" aria-label="Site name">
+          <textarea id="save-name" rows="1" maxlength="60" aria-label="Site name" placeholder="Name this site"></textarea>
           <p id="site-readout"></p>
           <p id="save-status" class="hint"></p>
           <p id="export-status" class="hint" role="status"></p>
@@ -302,6 +302,6 @@
     </div>
   </section>
 
-  <script type="module" src="src/main.js?v=43"></script>
+  <script type="module" src="src/main.js?v=44"></script>
 </body>
 </html>

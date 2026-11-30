@@ -70,6 +70,7 @@ export async function renderSaved() {
   }
 }
 
+$("save-name").addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
 $("save-site").addEventListener("click", saveCurrent);
 
 $("new-site").addEventListener("click", async () => {
