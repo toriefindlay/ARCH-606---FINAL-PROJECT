@@ -1,7 +1,10 @@
 // CONTROLLER (facades): the Facades section of the menu. Choosing a facade covers the outside walls of every massing with
-// panels that stand out from them (panels.js, placed by walls.js) over a matching wall (shader.js). The panels are only there to
-// be looked at: the tunnels, wind and cooling are worked out from the massings alone.
+// panels that stand out from them (panels.js, placed by walls.js). The panels are only there to be looked at: the tunnels,
+// wind and cooling are worked out from the massings alone. The geometry keeps the colours it is built with, which the render
+// screen and the export use. This view draws those same panels in a neutral grey, with fine dark edges, and leaves the blue
+// mass showing through the openings.
 import * as THREE from "three";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { $ } from "../core/dom.js?v=16";
 import { on } from "../core/events.js?v=16";
 import { state, layers } from "../core/state.js?v=16";
@@ -54,7 +57,68 @@ const sizeKey = () => OWN_SIZES[settings.style]?.key ?? "size"; // which size th
 const sizeNow = () => settings[sizeKey()];
 let mesh = null; // every panel of every massing, as one mesh under layers.model
 let material = null; // (kept from one set of panels to the next, so that the x-ray mode goes on applying to them)
+let edges = null; // the fine outlines, a child of the panel mesh, so they follow it and are left out of the export
 let builtKey = "", wantKey = "", wantSince = 0;
+const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x181818 });
+edgeMaterial.polygonOffset = true;
+edgeMaterial.polygonOffsetFactor = -2;
+edgeMaterial.polygonOffsetUnits = -2;
+// The recess grey used for a facade's tunnel reveals in this view. The style's own lining and tint are left as they are;
+// the render screen does not read this colour.
+const WORK_LINING = 0xb8b8b8;
+const CREASE = 24; // degrees: an edge sharper than this is drawn; a gentle curve is left smooth
+
+// Reads the colour the panels were built with (vColor, linear) and shows it as one of the workspace greys. The geometry's
+// own colours are not changed. Saturated warm faces are the main panels; their pale trims are secondary; sides, undersides
+// and recessed panes are the darker grey. Lambert lighting then shades them.
+const WORKSPACE_FACADE = /* glsl */ `
+vec3 s = mix(vColor * 12.92, 1.055 * pow(max(vColor, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), vColor));
+float y = dot(s, vec3(0.2126, 0.7152, 0.0722));
+float sat = max(s.r, max(s.g, s.b)) - min(s.r, min(s.g, s.b));
+float warm = s.r - s.b;
+float cMain = pow((240.0 / 255.0 + 0.055) / 1.055, 2.4);
+float cSecond = pow((217.0 / 255.0 + 0.055) / 1.055, 2.4);
+float cRecess = pow((184.0 / 255.0 + 0.055) / 1.055, 2.4);
+float tone = cMain;
+if (sat > 0.18) tone = (sat <= 0.32 && y > 0.83) ? cSecond : cMain;
+else if (warm > 0.045) tone = y > 0.86 ? cSecond : cRecess;
+else if (warm < -0.02) tone = y > 0.82 ? cMain : cRecess;
+else if (sat < 0.008) tone = y > 0.958 ? cMain : cRecess;
+else tone = y > 0.85 ? cMain : cRecess;
+diffuseColor.rgb = vec3(tone);`;
+
+function workspaceMaterial() {
+  const made = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true });
+  made.emissive.set(0x000000);
+  made.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", WORKSPACE_FACADE);
+  };
+  made.customProgramCacheKey = () => "facade-workspace-neutral";
+  return made;
+}
+
+// Outlines of the panel boundaries and sharp edges only. The triangles are welded first, so a flat panel's own subdivision
+// and a smooth curve are not drawn.
+function attachEdges(geometry) {
+  if (edges) {
+    edges.geometry.dispose();
+    edges.removeFromParent();
+    edges = null;
+  }
+  if ((geometry.attributes.position?.count ?? 0) < 3) return;
+  const bare = new THREE.BufferGeometry();
+  bare.setAttribute("position", geometry.attributes.position.clone());
+  const welded = mergeVertices(bare, 1e-3);
+  bare.dispose();
+  const lines = new THREE.EdgesGeometry(welded, CREASE);
+  welded.dispose();
+  if (!lines.attributes.position?.count) { lines.dispose(); return; }
+  edges = new THREE.LineSegments(lines, edgeMaterial);
+  edges.userData.noExport = true;
+  edges.frustumCulled = false;
+  edges.renderOrder = 2;
+  mesh.add(edges);
+}
 
 function mountPanel(el) {
   el.innerHTML = `
@@ -84,7 +148,8 @@ function syncControls() {
   Object.assign($("facade-size"), { min: range.min, max: range.max }); // (before the value, which is held within them)
   $("facade-size").value = sizeNow();
   $("facade-size-out").textContent = `${sizeNow()}%`;
-  facadeUniforms.uFacade.value = Math.max(0, STYLES.findIndex((s) => s.id === settings.style));
+  // Left at none, so the wall keeps the blue mass instead of the coloured glazing. The render screen does not use this.
+  facadeUniforms.uFacade.value = 0;
   facadeUniforms.uFacadeSize.value = sizeNow() / 100;
 }
 
@@ -163,7 +228,7 @@ function buildPanels(frames, skin, tunnels) {
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(data.color, 3));
   geometry.computeVertexNormals();
   if (!mesh) {
-    material ??= new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true });
+    material ??= workspaceMaterial();
     mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
@@ -172,8 +237,7 @@ function buildPanels(frames, skin, tunnels) {
     mesh.geometry.dispose();
     mesh.geometry = geometry;
   }
-  // (a little light of their own keeps white panels reading as white on the sides away from the sun)
-  mesh.material.emissive.set(STYLES.find((s) => s.id === settings.style).glow ?? 0x000000);
+  attachEdges(geometry);
 }
 
 // Keeps the panels in step: they are made again, once things have stopped changing for a moment, when the choice, a massing,
@@ -189,10 +253,10 @@ function panelFrame() {
   // where the facade shapes the openings, the skin is cut again when the choice, the size or a massing changes
   const placed = JSON.stringify(frames), style = settings.style, size = sizeNow() / 100;
   const rounded = hasRoundedMass(), shaped = !rounded && shapesOpenings(), { lining, tint } = STYLES.find((s) => s.id === style);
-  const shapesKey = shaped ? `${style}|${size}|${placed}` : lining || tint ? `tint|${lining ?? tint}` : "";
+  const shapesKey = shaped ? `${style}|${size}|${placed}|neutral` : lining || tint ? "tint|neutral" : "";
   setSkinShapes(!shapesKey ? null : {
     key: shapesKey,
-    lining: lining ?? tint,
+    lining: WORK_LINING,
     shape: shaped ? (openings) => placeOpenings(frames.slice(0, MAX_FRAMES), openings, style, size).each : null, // (null: they stay round)
   });
   const tunnels = getFinishedTunnels();
@@ -239,6 +303,8 @@ function mountFacades() {
   on("site:ready", syncControls);
   on("mass:changed", () => { if (mesh) mesh.visible = false; builtKey = wantKey = ""; });
   on("site:cleared", () => { // (the panels are disposed with the site's group)
+    edges?.geometry.dispose();
+    edges = null;
     mesh = material = null;
     builtKey = wantKey = "";
     setSkinShapes(null);

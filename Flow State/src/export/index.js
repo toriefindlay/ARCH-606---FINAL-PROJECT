@@ -9,7 +9,7 @@ import { getFinishedTunnels, getShownMeshes } from "../erosion/exterior/index.js
 import { settings as exteriorSettings } from "../erosion/exterior/panel.js?v=20";
 import { getCirculationPlan } from "../erosion/circulation/index.js?v=29";
 import { createCirculationView } from "../erosion/circulation/view.js?v=17";
-import { getFacade } from "../facades/index.js?v=30";
+import { getFacade } from "../facades/index.js?v=31";
 import { write3dm } from "./rhinoFile.js?v=16";
 
 const setStatus = (text) => ($("export-status").textContent = text);
