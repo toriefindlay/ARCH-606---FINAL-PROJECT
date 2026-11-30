@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { scene, SKY, sunLight, onFrame } from "../view/scene.js?v=19";
+import { scene, SKY, sunLight, onFrame } from "../view/scene.js?v=20";
 import { on } from "../core/events.js?v=16";
 
 // Builders for the surrounding context: ground, roads, green space, neighbouring massings.

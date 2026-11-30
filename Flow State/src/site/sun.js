@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { sunLight, hemiLight, onFrame } from "../view/scene.js?v=19";
+import { sunLight, hemiLight, onFrame } from "../view/scene.js?v=20";
 import { makeLabel, clearChildren } from "../view/labels.js?v=16";
 import { state, layers } from "../core/state.js?v=16";
 import { on } from "../core/events.js?v=16";

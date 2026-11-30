@@ -1,9 +1,9 @@
 // Site-orientation cube. World axes, used everywhere in this project: x = east, y = up, z = -north.
 // The cube only moves the existing camera. It does not touch the site, and it draws inside the frame loop.
 import * as THREE from "three";
-import { camera, controls, renderer, onFrame, setSlowOrbit } from "../view/scene.js?v=19";
+import { camera, controls, renderer, onFrame, setSlowOrbit } from "../view/scene.js?v=20";
 import { state, layers } from "../core/state.js?v=16";
-import { getMassInfo, getMassFrames, getBuildingFit } from "../mass/model3dm.js?v=22";
+import { getMassInfo, getMassFrames, getBuildingFit } from "../mass/model3dm.js?v=23";
 
 const DURATION = 400;
 const MARGIN = 0.9; // the subject stays inside 90% of the canvas: about a 10% margin
@@ -46,6 +46,10 @@ const _q = new THREE.Quaternion();
 const _v = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _p = new THREE.Vector3();
+const _corners = FACES.map(() => [0, 1, 2, 3].map(() => new THREE.Vector3()));
+const _screen = FACES.map(() => [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0 })));
+let cubeHover = false;
+let cubeKey = "";
 const _box = new THREE.Box3();
 const _size = new THREE.Vector3();
 const _center = new THREE.Vector3();
@@ -103,6 +107,11 @@ if (root && svg && hits && fitButton && buildingButton) {
   fitButton.addEventListener("click", fitSite);
   buildingButton.addEventListener("click", fitBuilding);
   for (const type of ["pointerdown", "click", "wheel"]) root.addEventListener(type, (e) => e.stopPropagation());
+  root.addEventListener("pointerenter", () => { cubeHover = true; cubeKey = ""; });
+  root.addEventListener("pointerleave", () => { cubeHover = false; cubeKey = ""; });
+  root.addEventListener("pointermove", () => { if (cubeHover) cubeKey = ""; });
+  root.addEventListener("focusin", () => { cubeKey = ""; });
+  root.addEventListener("focusout", () => { cubeKey = ""; });
   controls.addEventListener("start", () => { anim = null; });
   renderer.domElement.addEventListener("wheel", () => { anim = null; }, { passive: true });
   onFrame(() => { step(); draw(); syncBuilding(); });
@@ -197,16 +206,25 @@ function draw() {
   const w = svg.clientWidth;
   const h = svg.clientHeight;
   if (w < 8 || h < 8) return;
-  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
   _q.copy(camera.quaternion).invert();
+  const key = `${w}|${h}|${_q.x.toFixed(4)}|${_q.y.toFixed(4)}|${_q.z.toFixed(4)}|${_q.w.toFixed(4)}`;
+  if (key === cubeKey) return;
+  cubeKey = key;
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
 
-  const cam = rows.map((row) => row.face.quad.map(([x, y, z]) => toCamera(x, y, z, new THREE.Vector3())));
+  const cam = rows.map((row, i) => row.face.quad.map(([x, y, z], k) => toCamera(x, y, z, _corners[i][k])));
   let reach = 0;
   for (const quad of cam) for (const p of quad) reach = Math.max(reach, Math.abs(p.x), Math.abs(p.y));
   const scale = Math.min(90, w - 22, h - 22) / 2 / (reach || 1);
   const cx = w / 2;
   const cy = h / 2;
-  const screen = cam.map((quad) => quad.map((p) => ({ x: cx + p.x * scale, y: cy - p.y * scale, z: p.z })));
+  const screen = cam.map((quad, i) => quad.map((p, k) => {
+    const s = _screen[i][k];
+    s.x = cx + p.x * scale;
+    s.y = cy - p.y * scale;
+    s.z = p.z;
+    return s;
+  }));
 
   const facing = {};
   const order = rows.map((row, i) => {
@@ -223,7 +241,7 @@ function draw() {
     const row = rows[item.i];
     const quad = screen[item.i];
     const front = facing[row.face.id];
-    const hot = !!(row.button && (row.button.matches(":hover") || row.button.matches(":focus-visible")));
+    const hot = !!(row.button && ((cubeHover && row.button.matches(":hover")) || row.button.matches(":focus-visible")));
     const show = front || hot;
     row.poly.style.display = show ? "" : "none";
     if (show) row.poly.setAttribute("points", quad.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" "));

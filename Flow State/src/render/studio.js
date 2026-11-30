@@ -4,6 +4,7 @@
 // of the sky (shading where surfaces are close together) and the camera shifted by less than a pixel (smooth edges).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { limitWheel, releaseStuckDrag } from "../view/scene.js?v=20";
 
 const SAMPLES = 96; // frames in a refined picture
 const SHOW_AFTER = 24; // the refined picture replaces the moving one once it has this many
@@ -81,6 +82,8 @@ const halton = (i, base) => { let f = 1, r = 0; while (i > 0) { f /= base; r += 
 
 // `focus`: { centre (Vector3), size (m, across the project) }. `onStatus(text)` reports the refining.
 export function createStudio(canvas, focus, onStatus) {
+  limitWheel(canvas);
+  releaseStuckDrag(canvas);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.shadowMap.enabled = true;
@@ -152,7 +155,7 @@ export function createStudio(canvas, focus, onStatus) {
     camera = next;
     controls = new OrbitControls(camera, canvas);
     controls.target.copy(focus.centre);
-    controls.enableDamping = true;
+    controls.enableDamping = false;
     controls.maxPolarAngle = Math.PI / 2 - 0.04;
     controls.autoRotate = orbiting;
     controls.autoRotateSpeed = 60 / TURN_SECONDS;

@@ -5,7 +5,7 @@
 // Occupied spaces: add cold and warm spheres one at a time, then move (x, y, z) and scale them. The wind tunnels grow round them
 // (see spaces.js).
 import { on } from "../../core/events.js?v=16";
-import { getMassInfo } from "../../mass/model3dm.js?v=22";
+import { getMassInfo } from "../../mass/model3dm.js?v=23";
 import { SPACE_KINDS, addSpace, getSpaces, getSelected, getSelectedId, selectSpace, updateSpace, removeSpace, getGizmoMode, setGizmoMode } from "./spaces.js?v=16";
 
 const $ = (id) => document.getElementById(id);

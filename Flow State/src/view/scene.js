@@ -17,10 +17,73 @@ scene.background = null;
 export const camera = new THREE.PerspectiveCamera(45, 1, 1, 6000);
 camera.position.set(400, 350, 400);
 
+const WHEEL_STEP = 100; // one mouse notch, in pixels. A larger event is cut to this so a flick cannot jump the camera.
+
+// Wheel and trackpad zoom: one small step per event, applied immediately. Line and page deltas become the same size of step.
+export function limitWheel(element) {
+  element.addEventListener("wheel", (event) => {
+    if (event.__step) return;
+    let dy = event.deltaY;
+    if (event.deltaMode === 1) dy *= 16;
+    else if (event.deltaMode === 2) dy = Math.sign(dy || 1) * WHEEL_STEP;
+    const clamped = Math.max(-WHEEL_STEP, Math.min(WHEEL_STEP, dy));
+    if (event.deltaMode === 0 && clamped === dy) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const next = new WheelEvent("wheel", {
+      deltaY: clamped,
+      deltaMode: 0,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      shiftKey: event.shiftKey,
+      bubbles: true,
+      cancelable: true,
+    });
+    next.__step = true;
+    element.dispatchEvent(next);
+  }, { capture: true, passive: false });
+}
+
+// A drag that ends outside the canvas, is cancelled, or loses the window must not leave the controls thinking the button is down.
+export function releaseStuckDrag(element) {
+  let held = null;
+  const cancel = (id) => {
+    if (id == null) return;
+    if (element.hasPointerCapture?.(id)) {
+      try { element.releasePointerCapture(id); } catch { /* the browser already let it go */ }
+    }
+    element.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId: id, pointerType: "mouse", isPrimary: true }));
+  };
+  element.addEventListener("pointerdown", (event) => { held = event.pointerId; }, true);
+  const clear = (event) => { if (event.pointerId === held) held = null; };
+  element.addEventListener("pointerup", clear, true);
+  element.addEventListener("pointercancel", clear, true);
+  addEventListener("pointerup", (event) => {
+    if (held == null || event.pointerId !== held || event.target === element) return;
+    const id = held;
+    held = null;
+    cancel(id);
+  }, true);
+  addEventListener("pointercancel", (event) => {
+    if (held == null || event.pointerId !== held || event.target === element) return;
+    const id = held;
+    held = null;
+    cancel(id);
+  }, true);
+  addEventListener("blur", () => { if (held != null) { const id = held; held = null; cancel(id); } });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && held != null) { const id = held; held = null; cancel(id); } });
+}
+
 export const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
+// Damping would keep most of a drag and spend it over later frames: the view lags the pointer, then glides after release.
+// Off, one pointer move is applied once. The angle is a fraction of the canvas, so the speed does not depend on the frame rate.
+controls.enableDamping = false;
 controls.maxPolarAngle = Math.PI - 0.02; // past the horizon: the camera can go under the ground
 controls.autoRotateSpeed = 0.5; // one revolution in 120 s, from the elapsed seconds passed to update()
+limitWheel(renderer.domElement);
+releaseStuckDrag(renderer.domElement);
 
 export const hemiLight = new THREE.HemisphereLight(0xffffff, 0xc8c8c8, 1.05);
 export const sunLight = new THREE.DirectionalLight(0xffffff, 1.65);
@@ -49,12 +112,13 @@ export const onFrame = (fn) => frameHandlers.push(fn);
 let paused = false;
 export const setPaused = (on) => (paused = on);
 
-// Slow orbit is the existing auto-rotate. A click in the model switches it off. A scroll still
-// only holds it, then continues after a quiet moment if the checkbox is still on.
+// Slow orbit is the existing auto-rotate. A drag or a wheel pauses it at once.
+// It continues after 3 seconds with no navigation, and only while its switch is still on.
 let orbitWanted = false;
 let orbitHold = false;
 let resumeAt = 0;
 let controlsWereOff = false;
+let pointersDown = 0;
 const ORBIT_RESUME_MS = 3000;
 
 export function setSlowOrbit(on) {
@@ -65,16 +129,28 @@ export function setSlowOrbit(on) {
   controls.autoRotate = orbitWanted && controls.enabled && !orbitHold && performance.now() >= resumeAt;
 }
 
-renderer.domElement.addEventListener("pointerdown", () => setSlowOrbit(false), true);
-controls.addEventListener("start", () => {
+function pauseOrbit() {
   orbitHold = true;
   controls.autoRotate = false;
-});
-controls.addEventListener("end", () => {
+}
+
+function scheduleOrbitResume() {
+  if (pointersDown > 0) return;
   orbitHold = false;
   resumeAt = performance.now() + ORBIT_RESUME_MS;
   controls.autoRotate = false;
+}
+
+renderer.domElement.addEventListener("pointerdown", () => { pointersDown++; pauseOrbit(); }, true);
+renderer.domElement.addEventListener("pointerup", () => { pointersDown = Math.max(0, pointersDown - 1); scheduleOrbitResume(); }, true);
+renderer.domElement.addEventListener("pointercancel", () => { pointersDown = Math.max(0, pointersDown - 1); scheduleOrbitResume(); }, true);
+addEventListener("blur", () => {
+  if (pointersDown === 0) return;
+  pointersDown = 0;
+  scheduleOrbitResume();
 });
+controls.addEventListener("start", pauseOrbit);
+controls.addEventListener("end", scheduleOrbitResume);
 on("site:cleared", () => setSlowOrbit(false));
 
 let lastT = 0;

@@ -5,8 +5,8 @@
 import { $ } from "../../core/dom.js?v=16";
 import { on } from "../../core/events.js?v=16";
 import { state, layers } from "../../core/state.js?v=16";
-import { onFrame } from "../../view/scene.js?v=19";
-import { getFinishedTunnels, setSkinCuts } from "../exterior/index.js?v=26";
+import { onFrame } from "../../view/scene.js?v=20";
+import { getFinishedTunnels, setSkinCuts } from "../exterior/index.js?v=27";
 import { STOREY } from "../exterior/tunnels.js?v=16";
 import { settings as exteriorSettings, syncControls as syncExterior } from "../exterior/panel.js?v=19";
 import { planStructures } from "./structures.js?v=16";

@@ -1,8 +1,8 @@
 // Shortcuts under the statistics row. Each one drives the same setting as its sidebar switch.
 import { settings, syncControls } from "../erosion/exterior/panel.js?v=19";
 import { settings as circulationSettings, syncControls as syncCirculation } from "../erosion/circulation/panel.js?v=17";
-import { getMassInfo } from "../mass/model3dm.js?v=22";
-import { onFrame, setSlowOrbit } from "../view/scene.js?v=19";
+import { getMassFrames } from "../mass/model3dm.js?v=23";
+import { onFrame, setSlowOrbit } from "../view/scene.js?v=20";
 import { on } from "../core/events.js?v=16";
 
 const $ = (id) => document.getElementById(id);
@@ -69,7 +69,7 @@ function askForFacade() {
 }
 
 function availability() {
-  const mass = !!getMassInfo();
+  const mass = getMassFrames().length > 0;
   const model = mass ? "" : "Import a model first.";
   const style = facadeStyle();
   return {

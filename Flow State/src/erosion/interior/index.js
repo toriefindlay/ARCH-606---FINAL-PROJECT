@@ -1,10 +1,10 @@
 import { $ } from "../../core/dom.js?v=16";
 import { on } from "../../core/events.js?v=16";
-import { registerCutProvider, collectCuts } from "../combine.js?v=22";
+import { registerCutProvider, collectCuts } from "../combine.js?v=23";
 import { provideCuts } from "./rules.js?v=16";
 import { renderPreview } from "./view.js?v=16";
-import { mountPanel } from "./panel.js?v=22";
-import { mountSpacesView } from "./spacesView.js?v=22";
+import { mountPanel } from "./panel.js?v=23";
+import { mountSpacesView } from "./spacesView.js?v=23";
 
 export function mountInterior() {
   registerCutProvider("interior", provideCuts);

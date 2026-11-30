@@ -3,21 +3,21 @@ import { createSolid, meshTriangles } from "../../core/solid.js?v=16";
 import { $ } from "../../core/dom.js?v=16";
 import { on } from "../../core/events.js?v=16";
 import { state, layers } from "../../core/state.js?v=16";
-import { onFrame } from "../../view/scene.js?v=19";
-import { getMassInfo, getMassFrames, hasRoundedMass } from "../../mass/model3dm.js?v=22";
+import { onFrame } from "../../view/scene.js?v=20";
+import { getMassInfo, getMassFrames, hasRoundedMass } from "../../mass/model3dm.js?v=23";
 import { registerPersist } from "../../core/persist.js?v=16";
-import { registerCutProvider, collectCuts, notifyCutsChanged } from "../combine.js?v=22";
+import { registerCutProvider, collectCuts, notifyCutsChanged } from "../combine.js?v=23";
 import { provideCuts } from "./rules.js?v=16";
 import { createForm } from "./form.js?v=16";
 import { createTunnels, REACH } from "./tunnels.js?v=16";
 import { createVoxelMass } from "./voxelFlow.js?v=16";
 import { setActiveTunnels } from "./tunnelCut.js?v=16";
-import { renderPreview, patchMass, createTunnelView, setXray, setRounded } from "./view.js?v=21";
+import { renderPreview, patchMass, createTunnelView, setXray, setRounded } from "./view.js?v=22";
 import { mountPanel, settings, syncControls, setTunnelNote, setFloorRows, setWindOptions, setParticleNote, setParticleWindOptions } from "./panel.js?v=19";
-import { createWindParticles } from "./windParticles.js?v=23";
+import { createWindParticles } from "./windParticles.js?v=24";
 import { createCoolingView } from "./coolingView.js?v=16";
 import { getSpaces, spacesSignature } from "../interior/spaces.js?v=16";
-import { getWind, getWarmWind, getWarmPeriods, requestWind, downwind } from "../../site/wind.js?v=22";
+import { getWind, getWarmWind, getWarmPeriods, requestWind, downwind } from "../../site/wind.js?v=23";
 import { cityHeights } from "../../site/windFlow.js?v=16";
 
 const RESCAN_DELAY = 350; // ms after the mass stops moving before it is analysed again
@@ -127,7 +127,7 @@ function settledSpaces() {
 function tunnelFrame() {
   tunnelWorking = false;
   if (!settings.erodeTunnels) return tunnelMessage("");
-  if (!form || !getMassInfo()) return tunnelMessage("Place a .3dm mass to cut wind tunnels through.");
+  if (!form || !getMassFrames().length) return tunnelMessage("Place a .3dm mass to cut wind tunnels through.");
   requestWind();
   if (!getWind()) return tunnelMessage("Loading wind data…");
   const t = ensureTunnels();
@@ -287,7 +287,7 @@ function uncarvedMass() {
 // are some, for the wind of the time of year chosen in the panel (by default the one the tunnels were worn for).
 function particleFrame(dt) {
   if (!settings.windParticles) { particles.clear(); return setParticleNote(""); }
-  if (!getMassInfo()) { particles.clear(); return setParticleNote("Place a .3dm mass for the wind to flow round."); }
+  if (!getMassFrames().length) { particles.clear(); return setParticleNote("Place a .3dm mass for the wind to flow round."); }
   if (!form) { particles.clear(); return setParticleNote("Reading the massings…"); }
   requestWind();
   if (!getWind()) return setParticleNote("Loading wind data…");

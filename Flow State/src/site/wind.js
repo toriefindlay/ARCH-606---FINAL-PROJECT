@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { SKY, onFrame } from "../view/scene.js?v=19";
+import { SKY, onFrame } from "../view/scene.js?v=20";
 import { makeLabel, clearChildren } from "../view/labels.js?v=16";
 import { state, layers } from "../core/state.js?v=16";
 import { on } from "../core/events.js?v=16";
 import { $ } from "../core/dom.js?v=16";
 import { registerPersist } from "../core/persist.js?v=16";
 import { compass } from "./sun.js?v=19";
-import { getMassInfo } from "../mass/model3dm.js?v=22";
+import { getMassInfo } from "../mass/model3dm.js?v=23";
 import { scanMass } from "../erosion/exterior/massScan.js?v=16";
 import { createSiteFlow } from "./windFlow.js?v=16";
 

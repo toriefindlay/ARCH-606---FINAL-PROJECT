@@ -3,9 +3,9 @@ import { captureAll } from "./core/persist.js?v=16";
 import { putSite, getSite, listSites, removeSite } from "./core/storage.js?v=16";
 import { on } from "./core/events.js?v=16";
 import { $ } from "./core/dom.js?v=16";
-import { getMassFile } from "./mass/model3dm.js?v=22";
-import { tunnelSaveStatus } from "./erosion/exterior/index.js?v=26";
-import { generate, clearSite } from "./pipeline.js?v=21";
+import { getMassFile } from "./mass/model3dm.js?v=23";
+import { tunnelSaveStatus } from "./erosion/exterior/index.js?v=27";
+import { generate, clearSite } from "./pipeline.js?v=22";
 
 // Saved sites: the Save button, the start screen's "Saved sites" list, and the "← Sites" button.
 

@@ -5,13 +5,13 @@ import * as THREE from "three";
 import { $ } from "../core/dom.js?v=16";
 import { on } from "../core/events.js?v=16";
 import { state, layers } from "../core/state.js?v=16";
-import { onFrame } from "../view/scene.js?v=19";
+import { onFrame } from "../view/scene.js?v=20";
 import { registerPersist } from "../core/persist.js?v=16";
 import { createSolid, meshTriangles } from "../core/solid.js?v=16";
-import { getMassFrames, getMassInfo } from "../mass/model3dm.js?v=22";
-import { getFinishedTunnels } from "../erosion/exterior/index.js?v=26";
+import { getMassFrames, getMassInfo } from "../mass/model3dm.js?v=23";
+import { getFinishedTunnels } from "../erosion/exterior/index.js?v=27";
 import { settings as exteriorSettings } from "../erosion/exterior/panel.js?v=19";
-import { getCirculationPlan } from "../erosion/circulation/index.js?v=27";
+import { getCirculationPlan } from "../erosion/circulation/index.js?v=28";
 import { settings as circulationSettings } from "../erosion/circulation/panel.js?v=17";
 import { STOREY } from "../erosion/exterior/tunnels.js?v=16";
 import { planStructure } from "./model.js?v=16";
@@ -70,12 +70,17 @@ function describe({ stats }, tunnels, plan) {
 }
 
 function frame() {
-  const mass = state.siteGroup && layers.model ? getMassInfo() : null;
-  if (!settings.enabled || !mass) {
+  if (!settings.enabled) {
     clearDrawn();
     data = null;
     builtKey = wantKey = "";
-    return setNote(settings.enabled ? "Place a .3dm mass to give a structure to." : "");
+    return setNote("");
+  }
+  if (!state.siteGroup || !layers.model || !getMassFrames().length) {
+    clearDrawn();
+    data = null;
+    builtKey = wantKey = "";
+    return setNote("Place a .3dm mass to give a structure to.");
   }
   const tunnels = getFinishedTunnels(), plan = tunnels ? getCirculationPlan() : null;
   // (it is planned after the tunnels and the circulation, where those are wanted)
@@ -88,18 +93,27 @@ function frame() {
   }
   if (plan && !planNumbers.has(plan)) planNumbers.set(plan, ++planCount);
   const key = `${JSON.stringify(getMassFrames())}|${tunnels ? `${tunnels.id}:${tunnels.version}` : ""}|${plan ? planNumbers.get(plan) : ""}|${settings.spacing}`;
-  if (key !== builtKey) {
-    if (key !== wantKey) {
-      wantKey = key;
-      wantSince = performance.now();
-      if (drawn) drawn.group.visible = false; // (what is drawn no longer fits)
-      data = null;
-      setNote("Planning the structure…");
+  if (key === builtKey) {
+    if (drawn) {
+      drawn.group.visible = true;
+      drawn.plates.visible = settings.plates;
+      drawn.steel.visible = settings.steel;
     }
-    if (performance.now() - wantSince < SETTLE) return;
-    builtKey = key; // (a failure is not retried until something changes)
-    clearDrawn();
-    try {
+    return;
+  }
+  if (key !== wantKey) {
+    wantKey = key;
+    wantSince = performance.now();
+    if (drawn) drawn.group.visible = false; // (what is drawn no longer fits)
+    data = null;
+    setNote("Planning the structure…");
+  }
+  if (performance.now() - wantSince < SETTLE) return;
+  const mass = getMassInfo();
+  if (!mass) return;
+  builtKey = key; // (a failure is not retried until something changes)
+  clearDrawn();
+  try {
       const turn = getMassFrames()[0]?.turn ?? 0;
       const axes = tunnels?.frame ?? { A: [Math.cos(turn), -Math.sin(turn)], B: [Math.sin(turn), Math.cos(turn)] };
       const meshes = meshTriangles(mass.object, THREE.Vector3);
@@ -116,7 +130,6 @@ function frame() {
       console.error("The structure could not be planned:", e);
       data = null;
       setNote("The structure could not be planned (see the console).");
-    }
   }
   if (drawn) {
     drawn.group.visible = true;

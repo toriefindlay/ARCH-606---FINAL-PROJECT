@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Rhino3dmLoader } from "three/addons/loaders/3DMLoader.js";
-import { renderer, camera, controls, onFrame } from "../view/scene.js?v=19";
-import { aimRay, groundPoint } from "../view/pick.js?v=19";
+import { renderer, camera, controls, onFrame } from "../view/scene.js?v=20";
+import { aimRay, groundPoint } from "../view/pick.js?v=20";
 import { state, layers } from "../core/state.js?v=16";
 import { on, emit } from "../core/events.js?v=16";
 import { $ } from "../core/dom.js?v=16";

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { renderer, camera } from "./scene.js?v=19";
+import { renderer, camera } from "./scene.js?v=20";
 
 export const raycaster = new THREE.Raycaster();
 export const ndc = new THREE.Vector2();

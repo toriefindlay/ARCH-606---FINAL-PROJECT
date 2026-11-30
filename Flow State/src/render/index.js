@@ -5,19 +5,19 @@ import * as THREE from "three";
 import { $ } from "../core/dom.js?v=16";
 import { on } from "../core/events.js?v=16";
 import { state } from "../core/state.js?v=16";
-import { setPaused } from "../view/scene.js?v=19";
-import { getMassInfo, hasRoundedMass } from "../mass/model3dm.js?v=22";
-import { getFinishedTunnels, getShownMeshes } from "../erosion/exterior/index.js?v=26";
+import { setPaused } from "../view/scene.js?v=20";
+import { getMassInfo, hasRoundedMass } from "../mass/model3dm.js?v=23";
+import { getFinishedTunnels, getShownMeshes } from "../erosion/exterior/index.js?v=27";
 import { settings as exteriorSettings } from "../erosion/exterior/panel.js?v=19";
-import { getCirculationPlan } from "../erosion/circulation/index.js?v=27";
+import { getCirculationPlan } from "../erosion/circulation/index.js?v=28";
 import { createForm } from "../erosion/exterior/form.js?v=16";
-import { getFacade } from "../facades/index.js?v=28";
-import { getStructure } from "../structure/index.js?v=27";
+import { getFacade } from "../facades/index.js?v=29";
+import { getStructure } from "../structure/index.js?v=28";
 import { buildStructureMeshes } from "../structure/view.js?v=16";
 import { createMaterials, worldUV } from "./materials.js?v=16";
 import { buildSurroundings } from "./surroundings.js?v=16";
 import { buildDucts, buildLiners, buildFraming, buildOutline, placeEntrances, buildEntrances, clearEntrances } from "./systems.js?v=16";
-import { createStudio } from "./studio.js?v=16";
+import { createStudio } from "./studio.js?v=17";
 
 let view = null; // { studio, parts, canvas, recorder }
 
