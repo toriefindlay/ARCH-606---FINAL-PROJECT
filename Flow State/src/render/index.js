@@ -11,7 +11,7 @@ import { getFinishedTunnels, getShownMeshes } from "../erosion/exterior/index.js
 import { settings as exteriorSettings } from "../erosion/exterior/panel.js?v=20";
 import { getCirculationPlan } from "../erosion/circulation/index.js?v=29";
 import { createForm } from "../erosion/exterior/form.js?v=16";
-import { getFacade } from "../facades/index.js?v=31";
+import { getFacade } from "../facades/index.js?v=32";
 import { getStructure } from "../structure/index.js?v=29";
 import { buildStructureMeshes } from "../structure/view.js?v=16";
 import { createMaterials, worldUV } from "./materials.js?v=16";

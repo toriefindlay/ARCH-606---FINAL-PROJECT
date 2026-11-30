@@ -23,6 +23,7 @@ import { curvedWeb } from "./curvedWeb.js?v=16";
 import { createSolid, meshTriangles } from "../core/solid.js?v=16";
 import { findFaces, faceWalls } from "./faceWalls.js?v=16";
 import { triangleGrid } from "./openings.js?v=16";
+import { trimTriangleOpenings } from "./tunnelTrim.js?v=1";
 
 // The choices, in the order of their numbers in the shader. `swatch` is a small CSS likeness for the button. A facade with a
 // `lining` gives the tunnel openings shapes from its own pattern, lined in that colour (walls.js, panels.js); the others leave
@@ -223,6 +224,9 @@ function buildPanels(frames, skin, tunnels) {
     }
     for (const wall of faceWalls(massings, skin ? surfaceTriangles(skin) : null, openings, placed)) draw(data, wall, size);
   }
+  // The triangular sails and frames are drawn across the mouths and only folded aside. Cut them to the tubes themselves,
+  // extended out through the panels, so the openings stay clear. Other facades already stop short of their openings.
+  if (settings.style === "triangle") trimTriangleOpenings(data, tunnels, size);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(data.position, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(data.color, 3));
