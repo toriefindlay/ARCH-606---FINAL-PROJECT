@@ -2,7 +2,7 @@
 // site are restored in the order they are registered here (see core/persist.js).
 import "./view/scene.js?v=19";
 import "./ui/hud.js?v=19";
-import "./ui/quickbar.js?v=4";
+import "./ui/quickbar.js?v=5";
 import "./ui/viewcube.js?v=4";
 import "./ui/collapse.js?v=16";
 import "./site/context.js?v=21";
