@@ -5,7 +5,7 @@
 //
 // view.js adds this to the materials of the mass and of the skin.
 import * as THREE from "three";
-import { STOREY } from "../erosion/exterior/tunnels.js";
+import { STOREY } from "../erosion/exterior/tunnels.js?v=16";
 
 export const MAX_FRAMES = 16; // massings whose own directions the facade can follow
 

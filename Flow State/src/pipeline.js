@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { scene, frameCamera } from "./view/scene.js";
-import { state, layers } from "./core/state.js";
-import { emit } from "./core/events.js";
-import { restoreAll } from "./core/persist.js";
-import { makeProjector } from "./core/coords.js";
-import { $ } from "./core/dom.js";
-import { fetchOSM, parseFeatures } from "./site/osm.js";
-import { buildGround, buildLines, buildGreen, buildBuildings, buildMarker, ROAD_STYLE, PATH_STYLE } from "./site/context.js";
+import { scene, frameCamera, setSlowOrbit } from "./view/scene.js?v=19";
+import { state, layers } from "./core/state.js?v=16";
+import { emit } from "./core/events.js?v=16";
+import { restoreAll } from "./core/persist.js?v=16";
+import { makeProjector } from "./core/coords.js?v=16";
+import { $ } from "./core/dom.js?v=16";
+import { fetchOSM, parseFeatures } from "./site/osm.js?v=16";
+import { buildGround, buildLines, buildGreen, buildBuildings, buildMarker, ROAD_STYLE, PATH_STYLE } from "./site/context.js?v=21";
 
 // Builds (and tears down) a site. Core context is built here; every other module hooks in
 // through events: "site:built" to create its layer, "site:ready" to sync the UI, "site:cleared" to reset.
@@ -64,7 +64,8 @@ export async function generate(lat, lon, radius, saved = null) {
     layers.buildings = buildBuildings(features.buildings);
     state.siteGroup.add(layers.buildings, buildMarker(radius));
 
-    frameCamera(radius);
+    frameCamera(radius, layers.buildings);
+    setSlowOrbit(!matchMedia("(prefers-reduced-motion: reduce)").matches);
     $("bar-fill").style.width = "100%";
 
     const payload = { site: state.site, features, saved };

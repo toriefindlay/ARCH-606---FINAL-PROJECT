@@ -4,7 +4,7 @@
 // The tunnels are worked out on a coarse height map of the mass (form.js). A surface made from that can stand half a metre
 // or more in or out from the real faces, so the walls seem to sink back as soon as the skin replaces them. The skin uses
 // these two instead.
-import { fresh, due } from "./marching.js";
+import { fresh, due } from "./marching.js?v=16";
 
 // How high the massings are over the middle of every column of a grid ({ ox, oz, fc, nx, nz }): Float32Array, 0 where
 // there are none. `tris` is a flat array of world positions, 9 numbers a triangle.

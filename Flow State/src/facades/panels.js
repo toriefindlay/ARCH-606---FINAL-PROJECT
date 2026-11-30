@@ -3,9 +3,9 @@
 // Each is designed on a wall (walls.js) in (u along it, y up, d out from it), in metres, and `size` makes it all bigger or
 // smaller. Each tunnel opening takes a shape from the facade's own pattern (openings.js): the panels leave it free and so
 // frame it themselves.
-import { STOREY } from "../erosion/exterior/tunnels.js";
-import { triangleGrid, ringOf, web } from "./openings.js";
-import { hash } from "./noise.js";
+import { STOREY } from "../erosion/exterior/tunnels.js?v=16";
+import { triangleGrid, ringOf, web } from "./openings.js?v=16";
+import { hash } from "./noise.js?v=16";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (t) => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };

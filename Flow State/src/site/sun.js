@@ -1,10 +1,10 @@
 import * as THREE from "three";
-import { sunLight, hemiLight, onFrame } from "../view/scene.js";
-import { makeLabel, clearChildren } from "../view/labels.js";
-import { state, layers } from "../core/state.js";
-import { on } from "../core/events.js";
-import { $ } from "../core/dom.js";
-import { registerPersist } from "../core/persist.js";
+import { sunLight, hemiLight, onFrame } from "../view/scene.js?v=19";
+import { makeLabel, clearChildren } from "../view/labels.js?v=16";
+import { state, layers } from "../core/state.js?v=16";
+import { on } from "../core/events.js?v=16";
+import { $ } from "../core/dom.js?v=16";
+import { registerPersist } from "../core/persist.js?v=16";
 
 // Sun layer: sun-path arcs over the site, a sun marker, and real shadows from the chosen date/time.
 
@@ -66,7 +66,7 @@ function buildSunPath() {
   const dist = site.radius * 0.95;
   const dash = site.radius * 0.02;
 
-  for (const [doy, color] of [[172, 0xb08a1e], [80, 0x9a978d], [355, 0x6f9bb5]]) {
+  for (const [doy, color] of [[172, 0x2455ff], [80, 0x626262], [355, 0xf23b3b]]) {
     const pts = pathPoints(doy, dist);
     if (pts.length < 2) continue;
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color, dashSize: dash, gapSize: dash * 0.7 }));
@@ -76,13 +76,13 @@ function buildSunPath() {
 
   const doy = sunDoy();
   const pts = pathPoints(doy, dist);
-  if (pts.length > 1) sunObjs.path.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xd4542b })));
+  if (pts.length > 1) sunObjs.path.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x181818 })));
   const hourly = [];
   for (let h = 1; h < 24; h++) {
     const s = sunPosition(site.lat, doy, h);
     if (s.alt > 0) hourly.push(s.vec.clone().multiplyScalar(dist));
   }
-  sunObjs.path.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(hourly), new THREE.PointsMaterial({ color: 0xd4542b, size: site.radius * 0.014 })));
+  sunObjs.path.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(hourly), new THREE.PointsMaterial({ color: 0x181818, size: site.radius * 0.014 })));
 }
 
 function updateSun() {
@@ -96,8 +96,8 @@ function updateSun() {
   if (!enabled) {
     // Default studio lighting.
     sunLight.position.set(site.radius * 0.9, site.radius * 1.4, site.radius * 0.5);
-    sunLight.intensity = 2.2;
-    hemiLight.intensity = 1.4;
+    sunLight.intensity = 1.65;
+    hemiLight.intensity = 1.05;
     return;
   }
 
@@ -110,8 +110,8 @@ function updateSun() {
   // Real sun drives the directional light, and so the shadows.
   const up = Math.max(0, Math.min(1, s.alt / (8 * RAD)));
   sunLight.position.copy(s.vec).multiplyScalar(site.radius * 1.6);
-  sunLight.intensity = 2.4 * up;
-  hemiLight.intensity = 0.35 + 1.05 * up;
+  sunLight.intensity = 1.8 * up;
+  hemiLight.intensity = 0.3 + 0.85 * up;
 
   $("sun-time-out").textContent = hhmm(hour);
   const t = sunTimes(site.lat, doy);
@@ -213,12 +213,12 @@ on("site:built", ({ site }) => {
   const radius = site.radius;
   sunObjs = {
     path: new THREE.Group(),
-    marker: new THREE.Mesh(new THREE.SphereGeometry(radius * 0.025, 24, 16), new THREE.MeshBasicMaterial({ color: 0xf2a33a, fog: false })),
-    ray: new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xf2a33a })),
+    marker: new THREE.Mesh(new THREE.SphereGeometry(radius * 0.025, 24, 16), new THREE.MeshBasicMaterial({ color: 0xf5ff00, fog: false })),
+    ray: new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0x2455ff })),
   };
   layers.sun.add(sunObjs.path, sunObjs.marker, sunObjs.ray);
   [["N", 0, -1], ["E", 1, 0], ["S", 0, 1], ["W", -1, 0]].forEach(([t, x, z]) => {
-    const l = makeLabel(t, radius * 0.07, "#6d6b64");
+    const l = makeLabel(t, radius * 0.07, "#626262");
     l.position.set(x * radius * 1.07, 2, z * radius * 1.07);
     layers.sun.add(l);
   });

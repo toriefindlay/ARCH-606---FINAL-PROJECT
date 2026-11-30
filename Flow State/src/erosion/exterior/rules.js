@@ -7,7 +7,7 @@
 // Built so far:
 // Airflow test: voxelFlow.js solves the air speed round and through the mass (the base for the wind tunnels).
 // Wind tunnels: the wind carves channels through the mass (see tunnels.js, tunnelCut.js).
-import { activeTunnelCuts } from "./tunnelCut.js";
+import { activeTunnelCuts } from "./tunnelCut.js?v=16";
 
 export function provideCuts(ctx) {
   return activeTunnelCuts();

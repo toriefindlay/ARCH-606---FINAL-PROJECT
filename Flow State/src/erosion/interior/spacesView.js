@@ -4,10 +4,10 @@
 // Click a sphere to select it. See spaces.js for what a space is.
 import * as THREE from "three";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
-import { scene, camera, renderer, controls, onFrame } from "../../view/scene.js";
-import { settings as exteriorSettings } from "../exterior/panel.js";
-import { on } from "../../core/events.js";
-import { SPACE_KINDS, getSpaces, getSelectedId, getGizmoMode, selectSpace, updateSpace, MIN_RADIUS } from "./spaces.js";
+import { scene, camera, renderer, controls, onFrame } from "../../view/scene.js?v=19";
+import { settings as exteriorSettings } from "../exterior/panel.js?v=16";
+import { on } from "../../core/events.js?v=16";
+import { SPACE_KINDS, getSpaces, getSelectedId, getGizmoMode, selectSpace, updateSpace, MIN_RADIUS } from "./spaces.js?v=16";
 
 const geometry = new THREE.SphereGeometry(1, 36, 24);
 const materials = new Map(); // `${kind}|${selected}` -> [fill, wire, ghost]

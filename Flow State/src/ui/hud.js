@@ -1,8 +1,8 @@
-import { controls } from "../view/scene.js";
-import { layers } from "../core/state.js";
-import { on, emit } from "../core/events.js";
-import { $ } from "../core/dom.js";
-import { registerPersist } from "../core/persist.js";
+import { setSlowOrbit } from "../view/scene.js?v=19";
+import { layers } from "../core/state.js?v=16";
+import { on, emit } from "../core/events.js?v=16";
+import { $ } from "../core/dom.js?v=16";
+import { registerPersist } from "../core/persist.js?v=16";
 
 // The side panel's shared parts: layer toggles, orbit toggle, context statistics.
 // Each feature module (sun, wind, draw, mass, erosion) owns its own panel section.
@@ -17,15 +17,15 @@ layerBoxes().forEach((box) =>
   })
 );
 
-$("orbit").addEventListener("change", (e) => (controls.autoRotate = e.target.checked));
+$("orbit").addEventListener("change", (e) => setSlowOrbit(e.target.checked));
 
 on("site:ready", ({ features }) => {
   layerBoxes().forEach((b) => (b.checked = layers[b.dataset.layer]?.visible ?? true));
   $("stats").innerHTML =
-    `<b>${features.counts.buildings}</b> buildings<br>` +
-    `<b>${features.counts.roads}</b> road segments<br>` +
-    `<b>${features.counts.paths}</b> paths<br>` +
-    `<b>${features.counts.green}</b> green / water areas`;
+    `<div><span>Buildings</span><b>${features.counts.buildings}</b></div>` +
+    `<div><span>Roads</span><b>${features.counts.roads}</b></div>` +
+    `<div><span>Paths</span><b>${features.counts.paths}</b></div>` +
+    `<div class="green"><span>Green / water</span><b>${features.counts.green}</b></div>`;
 });
 
 registerPersist("layers", {

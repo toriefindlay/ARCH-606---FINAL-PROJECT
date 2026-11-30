@@ -4,8 +4,8 @@
 // directions do not meet where those join. So here there is one web in space: cells round points scattered through the
 // whole volume, and the ribs are where the massings' own surface crosses between two cells. It runs on unbroken over every
 // curve and from one blob to the next, lies flush on the surface, and frames each tunnel's opening with a round rib.
-import { outward } from "../core/solid.js";
-import { hash } from "./noise.js";
+import { outward } from "../core/solid.js?v=16";
+import { hash } from "./noise.js?v=16";
 
 const FLUSH = 0.1, BEDDED = 0.03; // m: as on flat walls (panels.js)
 const CLEAR = 0.15; // m: kept between the web and a tunnel

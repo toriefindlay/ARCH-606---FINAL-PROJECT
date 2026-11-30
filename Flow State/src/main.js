@@ -1,17 +1,20 @@
 // Bootstrap only: importing a module wires it up. Order matters in one way: parts saved with a
 // site are restored in the order they are registered here (see core/persist.js).
-import "./view/scene.js";
-import "./ui/hud.js";
-import "./ui/collapse.js";
-import "./site/context.js";
-import "./site/sun.js";
-import "./site/wind.js";
-import "./mass/model3dm.js";
-import "./erosion/index.js";
-import "./facades/index.js";
-import "./structure/index.js";
-import "./floorplans/index.js";
-import "./export/index.js";
-import "./render/index.js";
-import "./library.js";
-import "./ui/start.js";
+import "./view/scene.js?v=19";
+import "./ui/hud.js?v=19";
+import "./ui/quickbar.js?v=3";
+import "./ui/viewcube.js?v=4";
+import "./ui/collapse.js?v=16";
+import "./site/context.js?v=21";
+import "./site/sun.js?v=19";
+import "./site/wind.js?v=21";
+import "./mass/model3dm.js?v=21";
+import "./erosion/index.js?v=21";
+import "./facades/index.js?v=23";
+import "./structure/index.js?v=21";
+import "./floorplans/index.js?v=21";
+import "./export/index.js?v=23";
+import "./render/index.js?v=23";
+import "./library.js?v=22";
+import "./ui/start.js?v=21";
+import "./ui/help.js?v=17";

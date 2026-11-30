@@ -2,22 +2,22 @@
 // circulation, facade, surroundings), builds the render scene from it, and runs the view's buttons. Nothing here changes the
 // project: the render only looks at it.
 import * as THREE from "three";
-import { $ } from "../core/dom.js";
-import { on } from "../core/events.js";
-import { state } from "../core/state.js";
-import { setPaused } from "../view/scene.js";
-import { getMassInfo, hasRoundedMass } from "../mass/model3dm.js";
-import { getFinishedTunnels, getShownMeshes } from "../erosion/exterior/index.js";
-import { settings as exteriorSettings } from "../erosion/exterior/panel.js";
-import { getCirculationPlan } from "../erosion/circulation/index.js";
-import { createForm } from "../erosion/exterior/form.js";
-import { getFacade } from "../facades/index.js";
-import { getStructure } from "../structure/index.js";
-import { buildStructureMeshes } from "../structure/view.js";
-import { createMaterials, worldUV } from "./materials.js";
-import { buildSurroundings } from "./surroundings.js";
-import { buildDucts, buildLiners, buildFraming, buildOutline, placeEntrances, buildEntrances, clearEntrances } from "./systems.js";
-import { createStudio } from "./studio.js";
+import { $ } from "../core/dom.js?v=16";
+import { on } from "../core/events.js?v=16";
+import { state } from "../core/state.js?v=16";
+import { setPaused } from "../view/scene.js?v=19";
+import { getMassInfo, hasRoundedMass } from "../mass/model3dm.js?v=21";
+import { getFinishedTunnels, getShownMeshes } from "../erosion/exterior/index.js?v=21";
+import { settings as exteriorSettings } from "../erosion/exterior/panel.js?v=16";
+import { getCirculationPlan } from "../erosion/circulation/index.js?v=21";
+import { createForm } from "../erosion/exterior/form.js?v=16";
+import { getFacade } from "../facades/index.js?v=23";
+import { getStructure } from "../structure/index.js?v=21";
+import { buildStructureMeshes } from "../structure/view.js?v=16";
+import { createMaterials, worldUV } from "./materials.js?v=16";
+import { buildSurroundings } from "./surroundings.js?v=16";
+import { buildDucts, buildLiners, buildFraming, buildOutline, placeEntrances, buildEntrances, clearEntrances } from "./systems.js?v=16";
+import { createStudio } from "./studio.js?v=16";
 
 let view = null; // { studio, parts, canvas, recorder }
 

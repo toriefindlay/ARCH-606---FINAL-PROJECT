@@ -4,9 +4,9 @@
 //
 // Occupied spaces: add cold and warm spheres one at a time, then move (x, y, z) and scale them. The wind tunnels grow round them
 // (see spaces.js).
-import { on } from "../../core/events.js";
-import { getMassInfo } from "../../mass/model3dm.js";
-import { SPACE_KINDS, addSpace, getSpaces, getSelected, getSelectedId, selectSpace, updateSpace, removeSpace, getGizmoMode, setGizmoMode } from "./spaces.js";
+import { on } from "../../core/events.js?v=16";
+import { getMassInfo } from "../../mass/model3dm.js?v=21";
+import { SPACE_KINDS, addSpace, getSpaces, getSelected, getSelectedId, selectSpace, updateSpace, removeSpace, getGizmoMode, setGizmoMode } from "./spaces.js?v=16";
 
 const $ = (id) => document.getElementById(id);
 const hex = (n) => `#${n.toString(16).padStart(6, "0")}`;
@@ -60,7 +60,7 @@ export function mountPanel(el) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "tool";
-      b.style.cssText = `text-align:left;border-left:6px solid ${hex(SPACE_KINDS[s.kind].colour)};${s.id === selected?.id ? "font-weight:600;background:#e8e2d6" : ""}`;
+      b.style.cssText = `text-align:left;border-left:6px solid ${hex(SPACE_KINDS[s.kind].colour)};${s.id === selected?.id ? "font-weight:600;background:#f0f0f0" : ""}`;
       b.textContent = `${s.label} · radius ${s.r.toFixed(1)} m`;
       b.addEventListener("click", () => selectSpace(s.id));
       return b;

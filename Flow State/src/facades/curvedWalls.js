@@ -6,7 +6,7 @@
 // (walls.js); each of its points is then set on the surface found there and stands out along the surface's own normal, so the
 // panels follow the curves. The views give walls that the panel designs can use like any other.
 
-import { outward } from "../core/solid.js";
+import { outward } from "../core/solid.js?v=16";
 
 const CELL = 0.35; // m: the grid of each view
 const MAX_CELLS = 160000; // per view (made coarser above that)

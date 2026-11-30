@@ -1,11 +1,11 @@
-import { state } from "./core/state.js";
-import { captureAll } from "./core/persist.js";
-import { putSite, getSite, listSites, removeSite } from "./core/storage.js";
-import { on } from "./core/events.js";
-import { $ } from "./core/dom.js";
-import { getMassFile } from "./mass/model3dm.js";
-import { tunnelSaveStatus } from "./erosion/exterior/index.js";
-import { generate, clearSite } from "./pipeline.js";
+import { state } from "./core/state.js?v=16";
+import { captureAll } from "./core/persist.js?v=16";
+import { putSite, getSite, listSites, removeSite } from "./core/storage.js?v=16";
+import { on } from "./core/events.js?v=16";
+import { $ } from "./core/dom.js?v=16";
+import { getMassFile } from "./mass/model3dm.js?v=21";
+import { tunnelSaveStatus } from "./erosion/exterior/index.js?v=21";
+import { generate, clearSite } from "./pipeline.js?v=21";
 
 // Saved sites: the Save button, the start screen's "Saved sites" list, and the "← Sites" button.
 
@@ -85,6 +85,7 @@ $("new-site").addEventListener("click", async () => {
 on("site:ready", ({ site, saved }) => {
   $("save-name").value = saved?.name ?? `Site ${site.lat.toFixed(4)}, ${site.lon.toFixed(4)}`;
   $("save-status").textContent = saved ? "Loaded saved site." : "Not saved yet.";
+  $("site-readout").textContent = `${site.lat.toFixed(5)}   ${site.lon.toFixed(5)}   ·   ${site.radius} m`;
 });
 
 renderSaved();

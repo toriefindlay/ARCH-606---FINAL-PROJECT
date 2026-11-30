@@ -11,8 +11,8 @@
 // The work of a redraw is a generator that gives the page back every few milliseconds (see marching.js), one slice a frame, so that no frame is held up by
 // it: a redraw takes a few frames, and the network it draws is a copy taken when it began.
 import * as THREE from "three";
-import { createSkinShell } from "./skinShell.js";
-import { march, fresh, due } from "./marching.js";
+import { createSkinShell } from "./skinShell.js?v=16";
+import { march, fresh, due } from "./marching.js?v=16";
 
 const ISO = 0.5; // the level of the field the surface lies on (the same as uTunnelIso in view.js)
 const MIN_INTERVAL = 150; // ms between one redraw and the start of the next while the tunnels grow

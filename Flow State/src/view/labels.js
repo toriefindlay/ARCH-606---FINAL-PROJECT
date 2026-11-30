@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 // A small text sprite that always faces the camera and draws over geometry.
-export function makeLabel(text, size, color = "#1d1d1b") {
+export function makeLabel(text, size, color = "#181818") {
   const c = document.createElement("canvas");
   c.width = c.height = 64;
   const ctx = c.getContext("2d");

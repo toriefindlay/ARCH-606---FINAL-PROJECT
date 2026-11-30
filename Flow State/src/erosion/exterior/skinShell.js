@@ -9,9 +9,9 @@
 // The part of the mesh that lies on the tunnels is returned apart from the rest, so that the x-ray mode can show the tunnels solid.
 //
 // Everything is done a slice at a time (generators, see marching.js) so that no frame is held up by it.
-import { distance3d } from "./distance.js";
-import { march, fresh, due } from "./marching.js";
-import { exactHeights, exactDistance } from "./exactMass.js";
+import { distance3d } from "./distance.js?v=16";
+import { march, fresh, due } from "./marching.js?v=16";
+import { exactHeights, exactDistance } from "./exactMass.js?v=16";
 
 const INF = 1e20;
 const MAX_CELLS = 1.5e6; // cells of the grid at most (a grid of about half a metre is enough, and quick)

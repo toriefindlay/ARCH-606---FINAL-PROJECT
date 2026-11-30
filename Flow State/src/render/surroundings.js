@@ -3,7 +3,7 @@
 // from the map. Everything else (windows, roofs, road widths, where each tree and car stands) is illustrative.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { randomiser, speckle, canvasTexture } from "./materials.js";
+import { randomiser, speckle, canvasTexture } from "./materials.js?v=16";
 
 const ROAD_WIDTH = { motorway: 15, trunk: 13, primary: 12, secondary: 10.5, tertiary: 9, residential: 7, unclassified: 7, living_street: 6, service: 4 };
 const roadWidth = (kind) => ROAD_WIDTH[String(kind).replace(/_link$/, "")] ?? 6;

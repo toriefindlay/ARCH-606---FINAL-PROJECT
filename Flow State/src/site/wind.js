@@ -1,14 +1,14 @@
 import * as THREE from "three";
-import { SKY, onFrame } from "../view/scene.js";
-import { makeLabel, clearChildren } from "../view/labels.js";
-import { state, layers } from "../core/state.js";
-import { on } from "../core/events.js";
-import { $ } from "../core/dom.js";
-import { registerPersist } from "../core/persist.js";
-import { compass } from "./sun.js";
-import { getMassInfo } from "../mass/model3dm.js";
-import { scanMass } from "../erosion/exterior/massScan.js";
-import { createSiteFlow } from "./windFlow.js";
+import { SKY, onFrame } from "../view/scene.js?v=19";
+import { makeLabel, clearChildren } from "../view/labels.js?v=16";
+import { state, layers } from "../core/state.js?v=16";
+import { on } from "../core/events.js?v=16";
+import { $ } from "../core/dom.js?v=16";
+import { registerPersist } from "../core/persist.js?v=16";
+import { compass } from "./sun.js?v=19";
+import { getMassInfo } from "../mass/model3dm.js?v=21";
+import { scanMass } from "../erosion/exterior/massScan.js?v=16";
+import { createSiteFlow } from "./windFlow.js?v=16";
 
 // Wind layer: a wind rose at the site centre plus streaks drifting downwind at the average speed.
 // Streaks bend around the site's buildings and the placed mass (see windFlow.js): they split at a face, glide along the
@@ -261,7 +261,7 @@ function buildWind() {
     ring.renderOrder = 11;
     g.add(ring);
   }
-  const n = makeLabel("N", R * 0.06, "#1f4e79");
+  const n = makeLabel("N", R * 0.06, "#2455ff");
   n.position.set(0, 2, -roseR * 1.15);
   g.add(n);
 

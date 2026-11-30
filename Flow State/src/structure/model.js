@@ -9,8 +9,8 @@
 //            sit above the horizontal tunnels and the hallways' headroom, and are cut off where a steep tunnel or a stair
 //            comes through.
 // It is a concept of a frame, not a structural design: nothing is sized or checked for loads.
-import { distance3d } from "../erosion/exterior/distance.js";
-import { exactHeights } from "../erosion/exterior/exactMass.js";
+import { distance3d } from "../erosion/exterior/distance.js?v=16";
+import { exactHeights } from "../erosion/exterior/exactMass.js?v=16";
 
 export const SLAB = 0.2; // m: a floor plate's thickness
 const CELL = 0.25; // m: the grid the plates are cut on (coarser on a very large site)

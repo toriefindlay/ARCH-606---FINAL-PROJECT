@@ -2,24 +2,24 @@
 // panels that stand out from them (panels.js, placed by walls.js) over a matching wall (shader.js). The panels are only there to
 // be looked at: the tunnels, wind and cooling are worked out from the massings alone.
 import * as THREE from "three";
-import { $ } from "../core/dom.js";
-import { on } from "../core/events.js";
-import { state, layers } from "../core/state.js";
-import { onFrame } from "../view/scene.js";
-import { registerPersist } from "../core/persist.js";
-import { getMassFrames, getMassInfo, hasRoundedMass } from "../mass/model3dm.js";
-import { settings as exteriorSettings } from "../erosion/exterior/panel.js";
-import { getFinishedTunnels, setSkinShapes } from "../erosion/exterior/index.js";
-import { facadeUniforms, MAX_FRAMES } from "./shader.js";
-import { readWalls, placeOpenings } from "./walls.js";
-import { PANELS, createMeshData } from "./panels.js";
-import { readWalls as readPlainWalls } from "./plainWalls.js";
-import { PLAIN_PANELS } from "./plainPanels.js";
-import { readCurvedWalls } from "./curvedWalls.js";
-import { curvedWeb } from "./curvedWeb.js";
-import { createSolid, meshTriangles } from "../core/solid.js";
-import { findFaces, faceWalls } from "./faceWalls.js";
-import { triangleGrid } from "./openings.js";
+import { $ } from "../core/dom.js?v=16";
+import { on } from "../core/events.js?v=16";
+import { state, layers } from "../core/state.js?v=16";
+import { onFrame } from "../view/scene.js?v=19";
+import { registerPersist } from "../core/persist.js?v=16";
+import { getMassFrames, getMassInfo, hasRoundedMass } from "../mass/model3dm.js?v=21";
+import { settings as exteriorSettings } from "../erosion/exterior/panel.js?v=16";
+import { getFinishedTunnels, setSkinShapes } from "../erosion/exterior/index.js?v=21";
+import { facadeUniforms, MAX_FRAMES } from "./shader.js?v=16";
+import { readWalls, placeOpenings } from "./walls.js?v=16";
+import { PANELS, createMeshData } from "./panels.js?v=16";
+import { readWalls as readPlainWalls } from "./plainWalls.js?v=16";
+import { PLAIN_PANELS } from "./plainPanels.js?v=16";
+import { readCurvedWalls } from "./curvedWalls.js?v=16";
+import { curvedWeb } from "./curvedWeb.js?v=16";
+import { createSolid, meshTriangles } from "../core/solid.js?v=16";
+import { findFaces, faceWalls } from "./faceWalls.js?v=16";
+import { triangleGrid } from "./openings.js?v=16";
 
 // The choices, in the order of their numbers in the shader. `swatch` is a small CSS likeness for the button. A facade with a
 // `lining` gives the tunnel openings shapes from its own pattern, lined in that colour (walls.js, panels.js); the others leave
@@ -34,6 +34,15 @@ const STYLES = [
   { id: "fins", name: "Protruding fins", tint: NAVY, swatch: "repeating-linear-gradient(90deg, #f0d7b4 0 2px, #d9a66f 2px 5px, #2c3e4c 5px 10px)" },
   { id: "hex", name: "Hexagonal", tint: NAVY, swatch: "radial-gradient(circle, #5c7c90 36%, #ffffff 40% 54%, #b4bcc0 58%) 0 0 / 17px 17px" },
 ];
+// Preview drawings for the menu only. The facade itself is still built from `id` (shader.js, panels.js).
+const PREVIEWS = {
+  none: `<svg width="100%" height="52"><rect width="100%" height="52" fill="#F0F0F0"/></svg>`,
+  triangle: `<svg width="100%" height="52"><defs><pattern id="facade-tri" width="16" height="14" patternUnits="userSpaceOnUse"><rect width="16" height="14" fill="#FFFFFF"/><polygon points="1,13 8,1 15,13" fill="#181818"/></pattern></defs><rect width="100%" height="52" fill="url(#facade-tri)"/></svg>`,
+  cubic: `<svg width="100%" height="52"><defs><pattern id="facade-cubic" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="#FFFFFF"/><rect x="1" y="1" width="5" height="5" fill="#181818"/><rect x="8" y="1" width="5" height="5" fill="#B8B8B8"/><rect x="1" y="8" width="5" height="5" fill="#B8B8B8"/><rect x="8" y="8" width="5" height="5" fill="#181818"/></pattern></defs><rect width="100%" height="52" fill="url(#facade-cubic)"/></svg>`,
+  organic: `<svg width="100%" height="52"><defs><pattern id="facade-organic" width="30" height="18" patternUnits="userSpaceOnUse"><rect width="30" height="18" fill="#F0F0F0"/><path fill="#181818" d="M2 9c0-3.5 2.4-6 6-6 1.6 0 3 .6 4 1.8C13 3.4 14.6 3 16.2 3c3.6 0 6 2.5 6 6s-2.4 6-6 6c-1.6 0-3-.6-4-1.8C11 14.6 9.4 15 7.8 15 4.4 15 2 12.5 2 9z"/><path fill="#181818" d="M16 9c0-3.5 2.4-6 6-6 1.6 0 3 .6 4 1.8C27 3.4 28.6 3 30 4.2V13.8C28.6 15 27 14.6 26 13.2 25 14.4 23.6 15 22 15c-3.6 0-6-2.5-6-6z"/></pattern></defs><rect width="100%" height="52" fill="url(#facade-organic)"/></svg>`,
+  fins: `<svg width="100%" height="52"><defs><pattern id="facade-fins" width="8" height="52" patternUnits="userSpaceOnUse"><rect width="8" height="52" fill="#F0F0F0"/><rect x="1" width="2" height="52" fill="#181818"/><rect x="5" width="1" height="52" fill="#B8B8B8"/></pattern></defs><rect width="100%" height="52" fill="url(#facade-fins)"/></svg>`,
+  hex: `<svg width="100%" height="52"><defs><pattern id="facade-hex" width="22" height="19" patternUnits="userSpaceOnUse"><rect width="22" height="19" fill="#F0F0F0"/><polygon points="11,1 18.2,5 18.2,13 11,17 3.8,13 3.8,5" fill="#FFFFFF" stroke="#181818" stroke-width="1"/></pattern></defs><rect width="100%" height="52" fill="url(#facade-hex)"/></svg>`,
+};
 const SETTLE = 450; // ms the massings and their surfaces must stay unchanged before the panels are made again
 // size: percent of the panels' usual size. The triangular facade has a range of its own, which goes larger, so its size is kept
 // apart and choosing it does not change the others'.
@@ -51,14 +60,13 @@ function mountPanel(el) {
   el.innerHTML = `
     <p class="hint" style="margin-top:0">Choose a facade: its panels stand out from the outside walls of every massing, around the tunnel openings. With Triangular, shades open wide over the openings; with Organic, the web flows round them. Roofs stay plain. It changes the look only, not the tunnels, wind or cooling.</p>
     <div id="facade-styles" role="radiogroup" aria-label="Facade">
-      ${STYLES.map((s) => `<button type="button" class="tool" role="radio" data-facade="${s.id}"><span class="facade-swatch" aria-hidden="true"></span>${s.name}</button>`).join("")}
+      ${STYLES.map((s) => `<button type="button" class="tool" role="radio" data-facade="${s.id}"><span class="facade-swatch" aria-hidden="true">${PREVIEWS[s.id]}</span><span class="facade-name">${s.name}</span></button>`).join("")}
     </div>
     <label title="How big the facade's panels are, and how far they stand out.">Panel size <output id="facade-size-out"></output>
       <input type="range" id="facade-size" min="60" max="200" step="10">
     </label>
     <p id="facade-note" class="hint" style="margin:0 0 6px"></p>`;
   el.querySelectorAll("[data-facade]").forEach((button) => {
-    button.querySelector(".facade-swatch").style.background = STYLES.find((s) => s.id === button.dataset.facade).swatch;
     button.addEventListener("click", () => { settings.style = button.dataset.facade; syncControls(); });
   });
   $("facade-size").addEventListener("input", (e) => { settings[sizeKey()] = Number(e.target.value); syncControls(); });

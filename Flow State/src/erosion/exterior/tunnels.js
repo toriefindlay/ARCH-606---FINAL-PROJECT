@@ -18,7 +18,7 @@
 // The network is grown for one wind (the main one), then tuned against the cooling it gives over several (see startTuning), by simulated annealing.
 // When the network is finished it is cut into the voxels, the real airflow (potential flow, voxelFlow.js) is solved through them, and
 // cooling() says how well the floors are cooled: every floor voxel takes the strongest cooling of any tunnel air within REACH metres.
-import { createVoxelMass, solveFlow, tick, AIR, MASS } from "./voxelFlow.js";
+import { createVoxelMass, solveFlow, tick, AIR, MASS } from "./voxelFlow.js?v=16";
 
 export const STOREY = 14 * 0.3048; // metres: one storey, 14 ft
 export const REACH = 3; // metres: how far from a tunnel its moving air is taken to cool the floor

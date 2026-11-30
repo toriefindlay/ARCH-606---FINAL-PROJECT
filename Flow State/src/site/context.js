@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { scene, SKY, sunLight, onFrame } from "../view/scene.js";
-import { on } from "../core/events.js";
+import { scene, SKY, sunLight, onFrame } from "../view/scene.js?v=19";
+import { on } from "../core/events.js?v=16";
 
 // Builders for the surrounding context: ground, roads, green space, neighbouring massings.
 // Each returns a THREE.Group (or adds to the one given); the pipeline decides where it goes.
 
-export const ROAD_STYLE = { color: 0x1d1d1b, y: 0.3 };
-export const PATH_STYLE = { color: 0xd4542b, y: 0.3 };
+export const ROAD_STYLE = { color: 0x626262, y: 0.3 };
+export const PATH_STYLE = { color: 0xf23b3b, y: 0.3 };
 
 const toShape = (outer, holes = []) => {
   const shape = new THREE.Shape(outer);
@@ -19,7 +19,7 @@ export function buildGround(group, radius) {
   const R = radius * 1.15;
   const disc = new THREE.Mesh(
     new THREE.CircleGeometry(R, 96).rotateX(-Math.PI / 2),
-    new THREE.MeshLambertMaterial({ color: 0xf6f5f0 })
+    new THREE.MeshLambertMaterial({ color: 0xf0f0f0 })
   );
   disc.receiveShadow = true;
   group.add(disc);
@@ -28,7 +28,7 @@ export function buildGround(group, radius) {
     new THREE.BufferGeometry().setFromPoints(
       Array.from({ length: 129 }, (_, i) => new THREE.Vector3(Math.cos((i / 128) * Math.PI * 2) * radius, 0.2, Math.sin((i / 128) * Math.PI * 2) * radius))
     ),
-    new THREE.LineBasicMaterial({ color: 0x9a978d })
+    new THREE.LineBasicMaterial({ color: 0xb8b8b8 })
   );
   group.add(ring);
 
@@ -57,8 +57,8 @@ export function buildLines(items, style) {
 export function buildGreen(items) {
   const g = new THREE.Group();
   const mats = {
-    green: { fill: new THREE.MeshBasicMaterial({ color: 0xd3dfc0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }), line: 0x7f9a5c },
-    water: { fill: new THREE.MeshBasicMaterial({ color: 0xc4d8e4, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }), line: 0x6f9bb5 },
+    green: { fill: new THREE.MeshBasicMaterial({ color: 0xf3f0b0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }), line: 0xf3f0b0 },
+    water: { fill: new THREE.MeshBasicMaterial({ color: 0xb8d4f5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }), line: 0xb8d4f5 },
   };
   const lineVerts = { green: [], water: [] };
 
@@ -148,10 +148,10 @@ export function buildBuildings(items) {
   }
   if (!solids.length) return g;
 
-  const mesh = new THREE.Mesh(mergeGeometries(solids), withRise(new THREE.MeshLambertMaterial({ color: 0xffffff })));
+  const mesh = new THREE.Mesh(mergeGeometries(solids), withRise(new THREE.MeshLambertMaterial({ color: 0xd9d9d9 })));
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.customDepthMaterial = withRise(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
-  const lines = new THREE.LineSegments(mergeGeometries(edges), withRise(new THREE.LineBasicMaterial({ color: 0x3a3a36 })));
+  const lines = new THREE.LineSegments(mergeGeometries(edges), withRise(new THREE.LineBasicMaterial({ color: 0x858585 })));
   g.add(mesh, lines);
   solids.forEach((s) => s.dispose());
   edges.forEach((e) => e.dispose());
@@ -177,7 +177,7 @@ on("site:cleared", () => {
 // The orange pin at the site coordinates.
 export function buildMarker(radius) {
   const g = new THREE.Group();
-  const mat = new THREE.LineBasicMaterial({ color: 0xd4542b });
+  const mat = new THREE.LineBasicMaterial({ color: 0xf23b3b });
   const s = Math.max(radius * 0.03, 6);
   const circle = new THREE.LineLoop(
     new THREE.BufferGeometry().setFromPoints(

@@ -2,20 +2,20 @@
 // massings as placed, once the wind tunnels and the circulation (where they are wanted) are finished, drawn in the scene
 // (view.js), and planned again whenever any of them changes. It only reads them: nothing else is changed by it.
 import * as THREE from "three";
-import { $ } from "../core/dom.js";
-import { on } from "../core/events.js";
-import { state, layers } from "../core/state.js";
-import { onFrame } from "../view/scene.js";
-import { registerPersist } from "../core/persist.js";
-import { createSolid, meshTriangles } from "../core/solid.js";
-import { getMassFrames, getMassInfo } from "../mass/model3dm.js";
-import { getFinishedTunnels } from "../erosion/exterior/index.js";
-import { settings as exteriorSettings } from "../erosion/exterior/panel.js";
-import { getCirculationPlan } from "../erosion/circulation/index.js";
-import { settings as circulationSettings } from "../erosion/circulation/panel.js";
-import { STOREY } from "../erosion/exterior/tunnels.js";
-import { planStructure } from "./model.js";
-import { buildStructureMeshes } from "./view.js";
+import { $ } from "../core/dom.js?v=16";
+import { on } from "../core/events.js?v=16";
+import { state, layers } from "../core/state.js?v=16";
+import { onFrame } from "../view/scene.js?v=19";
+import { registerPersist } from "../core/persist.js?v=16";
+import { createSolid, meshTriangles } from "../core/solid.js?v=16";
+import { getMassFrames, getMassInfo } from "../mass/model3dm.js?v=21";
+import { getFinishedTunnels } from "../erosion/exterior/index.js?v=21";
+import { settings as exteriorSettings } from "../erosion/exterior/panel.js?v=16";
+import { getCirculationPlan } from "../erosion/circulation/index.js?v=21";
+import { settings as circulationSettings } from "../erosion/circulation/panel.js?v=16";
+import { STOREY } from "../erosion/exterior/tunnels.js?v=16";
+import { planStructure } from "./model.js?v=16";
+import { buildStructureMeshes } from "./view.js?v=16";
 
 const settings = { enabled: false, plates: true, steel: true, spacing: 7.5 };
 const DEFAULTS = { ...settings };
@@ -106,7 +106,7 @@ function frame() {
       data = planStructure({ triangles: meshes.flat(), bounds: mass.bounds, storey: STOREY, axes, tubes: tunnels ? tunnels.network().edges : [], plan, spacing: settings.spacing, solid: createSolid(meshes) });
       const materials = {
         plate: new THREE.MeshLambertMaterial({ color: 0xb4b1aa, side: THREE.DoubleSide, transparent: true, opacity: 0.55, depthWrite: false }),
-        steel: new THREE.MeshLambertMaterial({ color: 0x8c3b32 }),
+        steel: new THREE.MeshLambertMaterial({ color: 0x181818 }),
       };
       drawn = { ...buildStructureMeshes(data, materials), materials };
       drawn.group.userData.solid = true; // the x-ray mode leaves it as it is

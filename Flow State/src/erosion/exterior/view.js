@@ -1,8 +1,9 @@
 // VIEW (exterior erosion): the mass's surface as the wind tunnels open it, and the x-ray mode.
 // Create a group under layers.* on "site:built" and redraw it on "cuts:changed".
 import * as THREE from "three";
-import { createMeshView } from "./tunnelMesh.js";
-import { facadeUniforms, FACADE_GLSL } from "../../facades/shader.js";
+import { createMeshView } from "./tunnelMesh.js?v=16";
+import { facadeUniforms, FACADE_GLSL } from "../../facades/shader.js?v=16";
+import { MASS_COLOUR_GLSL, MASS_DISPLAY_LIB, MASS_INK_GLSL } from "../../mass/model3dm.js?v=21";
 
 export function renderPreview(cuts) {
   // TODO
@@ -60,6 +61,7 @@ vec3 facing() {
 // panels for the light. Roofs and undersides stay plain.
 const FACADE_COLOUR = /* glsl */ `
 #include <color_fragment>
+${MASS_COLOUR_GLSL}
 if (uFacade > 0) {
   vec3 fn = facing();
   if (abs(fn.y) < 0.6 || (uRounded > 0.5 && vWindPos.y > 0.05)) {
@@ -73,7 +75,8 @@ if (uFacade > 0) {
       fSlope = vec2(0.0);
     }
   }
-}`;
+}
+${MASS_INK_GLSL}`;
 const FACADE_LIGHT = /* glsl */ `
 #include <normal_fragment_maps>
 if (uFacade > 0) normal = normalize(normal + mat3(viewMatrix) * (fAlong * fSlope.x + vec3(0.0, fSlope.y, 0.0)));`;
@@ -85,12 +88,15 @@ function patch(material, key, kind) {
   if (patched.has(material)) return;
   patched.add(material);
   const discard = "uHideMass > 0.5 || tunnelCut(vWindPos, wn)";
+  const flow = kind !== "line";
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, tunnelUniforms, facadeUniforms);
+    if (flow) shader.uniforms.uFlowSelected = material.userData.flowSelected ?? { value: 0 };
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vWindPos;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWindPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\n${TUNNEL_GLSL}${kind === "line" ? "" : FACADE_GLSL}`);
+      .replace("#include <common>", `#include <common>\nvarying vec3 vWindPos;${flow ? "\nvarying vec3 vFlowWorldPos;\nvarying vec3 vFlowWorldNormal;\nvarying vec3 vFlowViewNormal;" : ""}`)
+      .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>${flow ? "\nvFlowWorldNormal = normalize(mat3(modelMatrix) * objectNormal);\nvFlowViewNormal = normalize(normalMatrix * objectNormal);" : ""}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvWindPos = (modelMatrix * vec4(transformed, 1.0)).xyz;${flow ? "\nvFlowWorldPos = vWindPos;" : ""}`);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\n${flow ? `varying vec3 vFlowWorldPos;\nvarying vec3 vFlowWorldNormal;\nvarying vec3 vFlowViewNormal;\nuniform float uFlowSelected;\n${MASS_DISPLAY_LIB}\n` : ""}${TUNNEL_GLSL}${kind === "line" ? "" : FACADE_GLSL}`);
     if (kind !== "skin") {
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <clipping_planes_fragment>",

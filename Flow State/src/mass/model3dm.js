@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import { Rhino3dmLoader } from "three/addons/loaders/3DMLoader.js";
-import { renderer, camera, controls, onFrame } from "../view/scene.js";
-import { aimRay, groundPoint } from "../view/pick.js";
-import { state, layers } from "../core/state.js";
-import { on, emit } from "../core/events.js";
-import { $ } from "../core/dom.js";
-import { registerPersist } from "../core/persist.js";
+import { renderer, camera, controls, onFrame } from "../view/scene.js?v=19";
+import { aimRay, groundPoint } from "../view/pick.js?v=19";
+import { state, layers } from "../core/state.js?v=16";
+import { on, emit } from "../core/events.js?v=16";
+import { $ } from "../core/dom.js?v=16";
+import { registerPersist } from "../core/persist.js?v=16";
 
-// The starting massings: one or more Rhino .3dm files dropped on the site, restyled as white-model massings. One of them is
+// The starting massings: one or more Rhino .3dm files dropped on the site. One of them is
 // selected at a time; it has a gumball to move and turn it and corner points to scale it (shown while "Manipulate" is ticked).
 // Together they are "the mass" the erosion modules carve and the wind flows round: they all sit under one group, so the gaps
 // between them are simply open air.
@@ -24,9 +24,47 @@ let manipulating = false;
 let modelDrag = null; // { part, start, scale, rotation, x, z, distance, angle }: the state when a drag began
 let rhinoLoader = null;
 
-const MODEL_MAT = new THREE.MeshLambertMaterial({ color: 0xffd9c9, side: THREE.DoubleSide });
-const MODEL_EDGE = new THREE.LineBasicMaterial({ color: 0x7a2a12 });
-const MODEL_LINE = new THREE.LineBasicMaterial({ color: 0xd4542b });
+const INK = 0x181818;
+const SELECT = 0xf5ff00;
+const MODEL_LINE = new THREE.LineBasicMaterial({ color: INK });
+
+// Display only. Colour follows each face's direction in world space, without changing the
+// mesh: vertical faces stay blue, upward faces stay pale, and a curve shifts gradually.
+export const MASS_DISPLAY_LIB = /* glsl */ `
+vec3 flowSrgb(vec3 c) { return pow(c, vec3(2.2)); }`;
+export const MASS_COLOUR_GLSL = /* glsl */ `
+vec3 flowGeo = cross(dFdx(vFlowWorldPos), dFdy(vFlowWorldPos));
+float flowLen = length(flowGeo);
+vec3 flowN = flowLen > 1e-5 ? flowGeo / flowLen : normalize(vFlowWorldNormal);
+float flowUp = clamp(flowN.y, 0.0, 1.0);
+float flowRoof = smoothstep(0.15, 0.78, flowUp);
+diffuseColor.rgb = mix(flowSrgb(vec3(36.0, 85.0, 255.0) / 255.0), flowSrgb(vec3(240.0, 240.0, 240.0) / 255.0), flowRoof);`;
+export const MASS_INK_GLSL = /* glsl */ `
+float flowSil = abs(dot(normalize(vFlowViewNormal), vec3(0.0, 0.0, 1.0)));
+float flowEdge = 1.0 - smoothstep(0.0, max(fwidth(flowSil) * 1.6, 1e-4), flowSil);
+vec3 flowInk = mix(flowSrgb(vec3(24.0, 24.0, 24.0) / 255.0), flowSrgb(vec3(245.0, 255.0, 0.0) / 255.0), uFlowSelected);
+diffuseColor.rgb = mix(diffuseColor.rgb, flowInk, flowEdge);`;
+
+function createMassMaterial() {
+  const material = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  material.userData.flowSelected = { value: 0 };
+  material.customProgramCacheKey = () => "flow-mass-display";
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uFlowSelected = material.userData.flowSelected;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vFlowWorldPos;\nvarying vec3 vFlowWorldNormal;\nvarying vec3 vFlowViewNormal;")
+      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nvFlowWorldNormal = normalize(mat3(modelMatrix) * objectNormal);\nvFlowViewNormal = normalize(normalMatrix * objectNormal);")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFlowWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\nvarying vec3 vFlowWorldPos;\nvarying vec3 vFlowWorldNormal;\nvarying vec3 vFlowViewNormal;\nuniform float uFlowSelected;\n${MASS_DISPLAY_LIB}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>\n${MASS_COLOUR_GLSL}\n${MASS_INK_GLSL}`);
+  };
+  return material;
+}
+
+function createEdgeMaterial() {
+  return new THREE.LineBasicMaterial({ color: INK });
+}
 
 // ---- public API for other modules
 
@@ -157,7 +195,7 @@ function unitFactor(obj) {
 function setModelMsg(text, isError = false) {
   const el = $("model-info");
   el.classList.toggle("hidden", !text);
-  el.style.color = isError ? "#b3261e" : "";
+  el.style.color = isError ? "#f23b3b" : "";
   el.innerHTML = text;
 }
 
@@ -166,6 +204,8 @@ const emitChanged = () => emit("mass:changed", { mass: getMassInfo() });
 function discard(entry) {
   massRoot?.remove(entry.placement);
   entry.placement.traverse((o) => o.geometry?.dispose()); // (a copy still using it simply sends it to the GPU again)
+  entry.material?.dispose();
+  entry.edge?.dispose();
 }
 
 // Deletes one massing (the selected one unless told otherwise).
@@ -224,15 +264,19 @@ async function readAndPlace(buffer, name, scale, pose, site) {
   }
   if (state.siteGroup !== site) return; // the site was closed while the file loaded
 
-  // Drop hidden layers and points, and restyle everything else.
+  // Drop hidden layers and points, and restyle everything else. The display material is this
+  // massing's own, so a later copy can be selected on its own. Crease lines are only the
+  // sharp architectural edges, not the triangulation.
+  const material = createMassMaterial();
+  const edge = createEdgeMaterial();
   const drop = [];
   obj.traverse((o) => {
     if (!o.visible || o.isPoints) drop.push(o);
     else if (o.isMesh) {
       o.geometry.attributes.normal || o.geometry.computeVertexNormals();
-      o.material = MODEL_MAT;
+      o.material = material;
       o.castShadow = o.receiveShadow = true;
-      o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 30), MODEL_EDGE));
+      o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 40), edge));
     } else if (o.isLine && !o.parent?.isMesh) o.material = MODEL_LINE;
   });
   drop.forEach((o) => o.parent?.remove(o));
@@ -272,7 +316,7 @@ async function readAndPlace(buffer, name, scale, pose, site) {
   if (horiz > R * 0.8) initial = (R * 0.3) / horiz;
   else if (horiz < R * 0.01) initial = (R * 0.05) / horiz;
 
-  const entry = { name, buffer, placement, size, scale: clampScale(size, scale > 0 ? scale : initial), initial };
+  const entry = { name, buffer, placement, size, scale: clampScale(size, scale > 0 ? scale : initial), initial, material, edge };
   placement.scale.setScalar(entry.scale);
   if (pose) {
     placement.position.set(pose.x ?? 0, 0, pose.z ?? 0);
@@ -307,13 +351,19 @@ function addEntry(entry, beside) {
 function duplicateModel() {
   if (!model) return;
   const placement = model.placement.clone(true);
-  addEntry({ ...model, placement }, true);
+  const material = createMassMaterial();
+  const edge = createEdgeMaterial();
+  placement.traverse((o) => {
+    if (o.isMesh) o.material = material;
+    else if (o.isLineSegments && o.parent?.isMesh) o.material = edge;
+  });
+  addEntry({ ...model, placement, material, edge }, true);
 }
 
 // ---- scale handles
 
 function buildHandles() {
-  const outline = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xd4542b, depthTest: false }));
+  const outline = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x2455ff, depthTest: false }));
   outline.renderOrder = 20;
   outline.frustumCulled = false; // its points move from massing to massing
   layers.model.add(outline);
@@ -322,7 +372,7 @@ function buildHandles() {
   for (let i = 0; i < 4; i++) {
     // An invisible sphere keeps the handle easy to grab; the small orange point inside it is what you see.
     const h = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 8), new THREE.MeshBasicMaterial({ color: 0xd4542b, depthTest: false }));
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 8), new THREE.MeshBasicMaterial({ color: 0x2455ff, depthTest: false }));
     dot.scale.setScalar(0.3);
     dot.renderOrder = 21;
     h.add(dot);
@@ -337,7 +387,7 @@ function buildHandles() {
 
 // The gumball: arrows to slide the mass east-west (red) and north-south (green), a square to slide it freely,
 // and a ring (blue) to turn it about the vertical axis. Drawn on top of everything; picked through invisible stand-ins.
-const GUMBALL = { east: 0xd23c3c, north: 0x3c9a4a, turn: 0x3c6ed2, free: 0xe0b040 };
+const GUMBALL = { east: 0xf23b3b, north: 0x181818, turn: 0x2455ff, free: 0xf5ff00 };
 
 function buildGumball() {
   const group = new THREE.Group(), pickers = [];
@@ -381,6 +431,11 @@ const rad2deg = (r) => ((((r * 180) / Math.PI) % 360) + 360) % 360;
 
 // Brings the panel and the manipulation controls up to date with the massings and the selection.
 function refresh() {
+  for (const entry of models) {
+    const on = entry === model;
+    if (entry.material?.userData.flowSelected) entry.material.userData.flowSelected.value = on ? 1 : 0;
+    entry.edge?.color.setHex(on ? SELECT : INK);
+  }
   const show = manipulating && !!model;
   if (ui) {
     ui.outline.visible = show;

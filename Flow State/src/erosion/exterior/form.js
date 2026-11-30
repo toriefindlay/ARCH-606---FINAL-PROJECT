@@ -1,6 +1,6 @@
 // MODEL (exterior erosion): the shape of the mass that the wind tunnels are carved from.
 // No scene or DOM code. It is a height map of the placed mass (see massScan.js). voxelFlow.js builds the 3D version of it.
-import { scanMass } from "./massScan.js";
+import { scanMass } from "./massScan.js?v=16";
 
 const MAX_CELLS = 90; // per side
 const MIN_CELL = 0.5; // metres

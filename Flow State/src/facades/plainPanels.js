@@ -1,7 +1,7 @@
 // MODEL (facades): the cubic, fins and hexagonal panels, as triangles. No scene code. Each is designed on a wall
 // (plainWalls.js) in (u along it, y up, d out from it), in metres, and `size` makes it all bigger or smaller. They stop short
 // of the round tunnel openings.
-import { STOREY } from "../erosion/exterior/tunnels.js";
+import { STOREY } from "../erosion/exterior/tunnels.js?v=16";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };

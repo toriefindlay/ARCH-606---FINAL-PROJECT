@@ -3,14 +3,14 @@
 // tipped away above and the lower below; the one landed on faces flat out of the screen. Go through them with the mouse
 // wheel, the arrow keys, the level buttons, a swipe, or by clicking a card.
 import * as THREE from "three";
-import { $ } from "../core/dom.js";
-import { on } from "../core/events.js";
-import { onFrame } from "../view/scene.js";
-import { getMassInfo } from "../mass/model3dm.js";
-import { getFinishedTunnels } from "../erosion/exterior/index.js";
-import { getCirculationPlan } from "../erosion/circulation/index.js";
-import { drawFloorPlans } from "./draw.js";
-import { lettering } from "./lettering.js";
+import { $ } from "../core/dom.js?v=16";
+import { on } from "../core/events.js?v=16";
+import { onFrame } from "../view/scene.js?v=19";
+import { getMassInfo } from "../mass/model3dm.js?v=21";
+import { getFinishedTunnels } from "../erosion/exterior/index.js?v=21";
+import { getCirculationPlan } from "../erosion/circulation/index.js?v=21";
+import { drawFloorPlans } from "./draw.js?v=16";
+import { lettering } from "./lettering.js?v=16";
 
 const SETTLE = 500; // ms a new plan must stand before it is drawn (the tunnels are still being moved round main cores)
 const WHEEL_STEP = 60; // of wheel travel to a floor

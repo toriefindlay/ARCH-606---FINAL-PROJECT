@@ -2,16 +2,16 @@
 // (view.js). In "scattered" mode nothing here changes the tunnels. In "main" mode (two stair cores and a lift core) the tubes are moved a little to go round
 // the cores: the plan comes back with the moved tunnels (a graph), which are applied to the real tunnels with tunnels.applyRoute (and put back with
 // restoreRoute when the mode is changed or the circulation is turned off). The plan is always made from the tunnels as they were before (baseGraph).
-import { $ } from "../../core/dom.js";
-import { on } from "../../core/events.js";
-import { state, layers } from "../../core/state.js";
-import { onFrame } from "../../view/scene.js";
-import { getFinishedTunnels, setSkinCuts } from "../exterior/index.js";
-import { STOREY } from "../exterior/tunnels.js";
-import { settings as exteriorSettings } from "../exterior/panel.js";
-import { planStructures } from "./structures.js";
-import { createCirculationView } from "./view.js";
-import { mountPanel, settings, setNote, setReport } from "./panel.js";
+import { $ } from "../../core/dom.js?v=16";
+import { on } from "../../core/events.js?v=16";
+import { state, layers } from "../../core/state.js?v=16";
+import { onFrame } from "../../view/scene.js?v=19";
+import { getFinishedTunnels, setSkinCuts } from "../exterior/index.js?v=21";
+import { STOREY } from "../exterior/tunnels.js?v=16";
+import { settings as exteriorSettings } from "../exterior/panel.js?v=16";
+import { planStructures } from "./structures.js?v=16";
+import { createCirculationView } from "./view.js?v=16";
+import { mountPanel, settings, setNote, setReport } from "./panel.js?v=16";
 
 const SETTLE = 300; // ms a changed control waits before the plan is made again (so that dragging a slider does not plan at every step)
 

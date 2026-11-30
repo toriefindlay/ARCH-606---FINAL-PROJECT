@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Flow State</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=29">
   <script type="importmap">
     {
       "imports": {
@@ -15,43 +15,233 @@
   </script>
 </head>
 <body>
-  <!-- Intro splash: logo animation, holds on its pause until the page has loaded (src/ui/intro.js) -->
-  <div id="intro" aria-hidden="true"><canvas id="intro-canvas"></canvas></div>
-  <script src="src/ui/intro.js"></script>
+  <!-- Intro splash: the supplied logo, whole, then the entry screen (src/ui/intro.js) -->
+  <div id="intro" aria-hidden="true">
+    <img id="intro-logo" src="assets/intro/logo.png?v=3" alt="" width="1024" height="682">
+  </div>
+  <script src="src/ui/intro.js?v=16"></script>
+  <div id="shell">
+    <header id="mast">
+      <p class="mark">Flow State</p>
+      <div class="identity">
+        <div class="identity-card">
+          <input type="text" id="save-name" placeholder="Name this site" maxlength="60" aria-label="Site name">
+          <p id="site-readout"></p>
+          <p id="save-status" class="hint"></p>
+          <p id="export-status" class="hint" role="status"></p>
+        </div>
+      </div>
+      <button type="button" id="open-render" class="tool" title="A realistic orbiting render of the building, or of its interior systems alone">Render</button>
+      <button type="button" id="export-3dm" class="tool" title="Download the massing, wind tunnels, connected circulation and facade as separate meshes on their own layers">Export</button>
+      <button id="save-site" type="button" class="tool">Save site</button>
+      <button id="new-site" type="button">Sites</button>
+      <div class="help">
+        <button type="button" id="help-open" aria-expanded="false" aria-controls="help-panel" aria-label="How it works">?</button>
+        <div id="help-panel" class="help-panel" role="dialog" aria-labelledby="help-title" hidden>
+          <div class="help-head">
+            <p class="help-kicker">How it works</p>
+            <button type="button" id="help-close" aria-label="Close">×</button>
+          </div>
+          <div class="help-body">
+            <h2 id="help-title">Place a massing in its site</h2>
+            <p>Generate the context from coordinates, or from a city preset, and a radius. The model draws roads, paths, green and water, and the neighbouring buildings from the map.</p>
+            <p>Import a .3dm, or drop it on the view. The first massing lands on the pin; the next ones sit beside it. Tick Manipulate, then click a massing to move, turn or scale it. Drag to orbit and scroll to zoom. Layers show or hide the context, the sun path and a slow orbit.</p>
+            <p>Passive cooling cuts wind tunnels through the mass. Circulation plans hallways, stairs and lifts in the space they leave, and does not change the tunnels. Facades cover the outside walls. Structure draws floor plates and a frame around those cuts. The cost section estimates cooling savings against air conditioning, and lists its assumptions.</p>
+            <p>Render opens an orbiting view. Export downloads a .3dm of the massing, tunnels, connected circulation and facade, leaving out any part that is not there yet. Save site stores this one. Sites returns to the start screen.</p>
+          </div>
+        </div>
+      </div>
+    </header>
 
-  <canvas id="scene"></canvas>
+    <div id="stats" class="stats" aria-label="Site counts">
+      <div><span>Buildings</span><b>—</b></div>
+      <div><span>Roads</span><b>—</b></div>
+      <div><span>Paths</span><b>—</b></div>
+      <div class="green"><span>Green / water</span><b>—</b></div>
+    </div>
 
-  <!-- Start screen -->
-  <section id="start" class="overlay">
+    <div id="quick" role="toolbar" aria-label="Quick action">
+      <div class="qa-title">QUICK ACTION</div>
+      <div class="qa-keys">
+        <button type="button" class="qa" id="qa-xray" aria-pressed="false">X-ray</button>
+        <button type="button" class="qa" id="qa-tunnels" aria-pressed="false">Wind tunnels</button>
+        <button type="button" class="qa" id="qa-circulation" aria-pressed="false">Circulation</button>
+        <button type="button" class="qa" id="qa-air" aria-pressed="false">Air flow</button>
+        <button type="button" class="qa" id="qa-cooling" aria-pressed="false">Cooling</button>
+        <button type="button" class="qa" id="qa-orbit" aria-pressed="false">Orbit</button>
+      </div>
+    </div>
+
+    <div id="stage">
+      <canvas id="scene"></canvas>
+      <div id="site-view" role="group" aria-label="Site view">
+        <div class="sv-title" aria-hidden="true">SITE VIEW</div>
+        <div class="sv-cube">
+          <svg id="sv-svg" aria-hidden="true"></svg>
+          <div class="sv-hits"></div>
+        </div>
+        <button type="button" id="sv-fit" title="Fit site — frame the context and the massings, keeping this direction." aria-label="Fit site — frame the context and the massings, keeping this direction.">FIT SITE</button>
+      </div>
+      <div id="dropzone" class="hidden">Drop a .3dm file to place it on the pin</div>
+
+      <aside id="floorplans" class="hidden" aria-label="Floor plans">
+        <div class="floorplan-top">
+          <h2>Floor plans</h2>
+          <button type="button" id="floorplan-toggle" aria-expanded="true">Hide ▸</button>
+        </div>
+        <div class="floorplan-body">
+          <div id="floorplan-deck" tabindex="0" aria-label="Deck of floor plans: scroll or use the arrow keys"></div>
+          <nav class="floorplan-nav" aria-label="Levels">
+            <button type="button" id="floorplan-up" aria-label="Floor above">▲</button>
+            <div id="floorplan-levels"></div>
+            <button type="button" id="floorplan-down" aria-label="Floor below">▼</button>
+          </nav>
+        </div>
+        <ul class="floorplan-key">
+          <li><i class="k-wall"></i>Wall</li>
+          <li><i class="k-tunnel"></i>Wind tunnel</li>
+          <li><i class="k-hall"></i>Hallway</li>
+          <li><i class="k-cut"></i>Cut off</li>
+          <li><i class="k-stair"></i>Stair</li>
+          <li><i class="k-lift"></i>Lift</li>
+        </ul>
+      </aside>
+    </div>
+
+    <aside id="hud" class="hidden">
+      <div class="modules">
+        <details id="model-panel" class="section">
+          <summary><span class="num">01</span><span class="title">Model</span></summary>
+          <button type="button" id="model-import" class="tool">Import .3dm</button>
+          <input type="file" id="model-file" accept=".3dm" multiple hidden>
+          <p class="hint">Or drop .3dm files on the scene. Import as many massings as you like: the first lands on the pin, the next ones beside it. Tick Manipulate, then click a massing to select it and move, turn or scale it. Press Delete to remove the selected one.</p>
+          <p id="model-info" class="note hidden"></p>
+          <div id="model-actions" class="hidden">
+            <div id="model-list"></div>
+            <label><input type="checkbox" id="model-manipulate"> Manipulate</label>
+            <div class="tools">
+              <button type="button" class="tool" id="model-duplicate" title="Add a copy of the selected massing beside the others">Duplicate</button>
+              <button type="button" class="tool" id="model-reset">Reset size</button>
+            </div>
+            <div class="tools">
+              <button type="button" class="tool" id="model-remove" title="Delete the selected massing (Delete key)">Delete selected</button>
+              <button type="button" class="tool" id="model-remove-all">Delete all</button>
+            </div>
+          </div>
+        </details>
+
+        <details class="section">
+          <summary><span class="num">02</span><span class="title">Layers</span></summary>
+          <label><input type="checkbox" data-layer="sun"> Sun path &amp; shadows</label>
+          <label><input type="checkbox" data-layer="model" checked> Model</label>
+          <label><input type="checkbox" data-layer="roads" checked> Roads</label>
+          <label><input type="checkbox" data-layer="paths" checked> Pedestrian paths</label>
+          <label><input type="checkbox" data-layer="green" checked> Green &amp; water</label>
+          <label><input type="checkbox" data-layer="buildings" checked> Buildings</label>
+          <label class="toggle"><input type="checkbox" id="orbit"> Slow orbit</label>
+        </details>
+
+        <details id="sun-panel" class="section hidden">
+          <summary><span class="num">SU</span><span class="title">Sun</span></summary>
+          <label>Date <input type="date" id="sun-date"></label>
+          <label>Solar time <output id="sun-time-out">12:00</output>
+            <input type="range" id="sun-time" min="0" max="24" step="0.25" value="12">
+          </label>
+          <button type="button" id="sun-play" class="tool">▶ Play day</button>
+          <div class="tools" title="At ×1 one simulated hour passes each second. The date rolls on at midnight, from the date chosen above.">
+            <button type="button" id="sun-year" class="tool">▶ Run through the year</button>
+            <select id="sun-year-speed" aria-label="Year simulation speed">
+              <option value="3">×3</option>
+              <option value="5" selected>×5</option>
+              <option value="10">×10</option>
+              <option value="15">×15</option>
+            </select>
+          </div>
+          <p id="sun-readout" class="note"></p>
+        </details>
+
+        <details id="wind-panel" class="section hidden">
+          <summary><span class="num">WI</span><span class="title">Wind</span></summary>
+          <label>Period
+            <select id="wind-season">
+              <option value="all">Whole year</option>
+              <option value="djf">Dec – Feb</option>
+              <option value="mam">Mar – May</option>
+              <option value="jja">Jun – Aug</option>
+              <option value="son">Sep – Nov</option>
+            </select>
+          </label>
+          <p id="wind-readout" class="note"></p>
+        </details>
+
+        <details class="section">
+          <summary><span class="num">03</span><span class="title">Passive cooling</span></summary>
+          <div id="exterior-panel"></div>
+        </details>
+
+        <details class="section">
+          <summary><span class="num">04</span><span class="title">Facades</span></summary>
+          <div id="facades-panel"></div>
+        </details>
+
+        <details class="section">
+          <summary><span class="num">05</span><span class="title">Circulation</span></summary>
+          <div id="circulation-panel"></div>
+        </details>
+
+        <details class="section">
+          <summary><span class="num">06</span><span class="title">Structure</span></summary>
+          <div id="structure-panel"></div>
+        </details>
+
+        <details class="section">
+          <summary><span class="num">07</span><span class="title">Cost savings</span></summary>
+          <div id="cost-panel"></div>
+        </details>
+
+        <p class="credit">Map data &copy; OpenStreetMap contributors</p>
+      </div>
+    </aside>
+  </div>
+
+  <section id="start" class="screen">
+    <div class="folio note-flow" aria-hidden="true"><span>Flow State</span></div>
+    <div class="folio note-site" aria-hidden="true"><span>Site context</span></div>
+    <div class="folio note-model" aria-hidden="true"><span>Model / layers</span></div>
+    <div class="folio note-circ" aria-hidden="true"><span>Circulation</span></div>
+    <div class="folio folio-block block-a" aria-hidden="true"></div>
+    <div class="folio folio-block block-b" aria-hidden="true"></div>
+
     <form id="site-form" autocomplete="off">
-      <p class="eyebrow">Flow State</p>
+      <div class="masthead">Flow State</div>
+      <div class="blank mast-blank" aria-hidden="true"></div>
+
       <h1>Where is the site?</h1>
       <p class="lede">Enter the coordinates of your site. We'll build the surrounding context: roads, public space, greenery and neighbouring massings.</p>
 
-      <div class="row">
-        <label>Latitude
-          <input id="lat" inputmode="decimal" placeholder="40.7484" required>
-        </label>
-        <label>Longitude
-          <input id="lon" inputmode="decimal" placeholder="-73.9857" required>
-        </label>
-      </div>
-
-      <label>Context radius <output id="radius-out">300 m</output>
+      <label class="field lat-field">
+        <span>Latitude</span>
+        <input id="lat" inputmode="decimal" placeholder="40.7484" required>
+      </label>
+      <label class="field lon-field">
+        <span>Longitude</span>
+        <input id="lon" inputmode="decimal" placeholder="-73.9857" required>
+      </label>
+      <label class="radius-cell">
+        <span>Context radius</span>
         <input id="radius" type="range" min="100" max="600" step="50" value="300">
+        <output id="radius-out">300 m</output>
       </label>
 
-      <button type="submit" class="primary">Generate context</button>
-      <p id="form-error" class="error" role="alert"></p>
-
+      <button type="submit" class="primary">Generate context ↗</button>
       <div class="presets">
-        <span>Try</span>
         <button type="button" data-lat="40.7484" data-lon="-73.9857">Midtown NYC</button>
-        <button type="button" data-lat="48.8584" data-lon="2.2945">Paris</button>
+        <button type="button" data-lat="51.0455473" data-lon="-114.0959797">Calgary</button>
         <button type="button" data-lat="35.6595" data-lon="139.7005">Shibuya</button>
         <button type="button" data-lat="51.5014" data-lon="-0.1419">London</button>
       </div>
-      <p class="hint">Tip: paste "lat, lon" straight from Google Maps into either field.</p>
+      <p class="hint">Paste “lat, lon” from Google Maps into either field.</p>
+      <p id="form-error" class="error" role="alert"></p>
 
       <div id="saved" class="saved hidden">
         <h2>Saved sites</h2>
@@ -60,8 +250,8 @@
     </form>
   </section>
 
-  <!-- Loading screen -->
-  <section id="loading" class="overlay hidden">
+  <section id="loading" class="screen hidden">
+    <div class="blank load-a" aria-hidden="true"></div>
     <div class="loader">
       <p class="eyebrow" id="loading-coords"></p>
       <ol id="steps">
@@ -72,130 +262,10 @@
       </ol>
       <div class="bar"><div id="bar-fill"></div></div>
     </div>
+    <div class="blank load-b" aria-hidden="true"></div>
+    <div class="blank load-c" aria-hidden="true"></div>
   </section>
 
-  <!-- HUD -->
-  <aside id="hud" class="hidden">
-    <button id="new-site" type="button">&larr; Sites</button>
-    <div class="save">
-      <input type="text" id="save-name" placeholder="Name this site" maxlength="60" aria-label="Site name">
-      <button id="save-site" type="button" class="tool">Save site</button>
-      <p id="save-status" class="hint"></p>
-      <button type="button" id="open-render" class="tool" title="A realistic orbiting render of the building, or of its interior systems alone">Render view</button>
-      <button type="button" id="export-3dm" class="tool" title="Download the massing, wind tunnels, connected circulation and facade as separate meshes on their own layers">Export to Rhino (.3dm)</button>
-      <p id="export-status" class="hint" role="status"></p>
-    </div>
-    <div class="stats" id="stats"></div>
-    <details id="model-panel" class="section tone-model">
-      <summary>Model</summary>
-      <button type="button" id="model-import" class="tool">Import .3dm</button>
-      <input type="file" id="model-file" accept=".3dm" multiple hidden>
-      <p class="hint">Or drop .3dm files on the scene. Import as many massings as you like: the first lands on the pin, the next ones beside it. Tick Manipulate, then click a massing to select it and move, turn or scale it. Press Delete to remove the selected one.</p>
-      <p id="model-info" class="stats hidden"></p>
-      <div id="model-actions" class="hidden">
-        <div id="model-list"></div>
-        <label><input type="checkbox" id="model-manipulate"> Manipulate</label>
-        <div class="tools">
-          <button type="button" class="tool" id="model-duplicate" title="Add a copy of the selected massing beside the others">Duplicate</button>
-          <button type="button" class="tool" id="model-reset">Reset size</button>
-        </div>
-        <div class="tools">
-          <button type="button" class="tool" id="model-remove" title="Delete the selected massing (Delete key)">Delete selected</button>
-          <button type="button" class="tool" id="model-remove-all">Delete all</button>
-        </div>
-      </div>
-    </details>
-    <details class="section tone-exterior">
-      <summary>Passive cooling</summary>
-      <div id="exterior-panel"></div>
-    </details>
-    <details class="section tone-facades">
-      <summary>Facades</summary>
-      <div id="facades-panel"></div>
-    </details>
-    <details class="section tone-circulation">
-      <summary>Circulation</summary>
-      <div id="circulation-panel"></div>
-    </details>
-    <details class="section tone-structure">
-      <summary>Structure</summary>
-      <div id="structure-panel"></div>
-    </details>
-    <details class="section tone-cost">
-      <summary>Cost savings</summary>
-      <div id="cost-panel"></div>
-    </details>
-    <details id="sun-panel" class="section tone-sun hidden">
-      <summary>Sun</summary>
-      <label>Date <input type="date" id="sun-date"></label>
-      <label>Solar time <output id="sun-time-out">12:00</output>
-        <input type="range" id="sun-time" min="0" max="24" step="0.25" value="12">
-      </label>
-      <button type="button" id="sun-play" class="tool">▶ Play day</button>
-      <div class="tools" title="At ×1 one simulated hour passes each second. The date rolls on at midnight, from the date chosen above.">
-        <button type="button" id="sun-year" class="tool">▶ Run through the year</button>
-        <select id="sun-year-speed" aria-label="Year simulation speed">
-          <option value="3">×3</option>
-          <option value="5" selected>×5</option>
-          <option value="10">×10</option>
-          <option value="15">×15</option>
-        </select>
-      </div>
-      <p id="sun-readout" class="stats"></p>
-    </details>
-    <details id="wind-panel" class="section tone-wind hidden">
-      <summary>Wind</summary>
-      <label>Period
-        <select id="wind-season">
-          <option value="all">Whole year</option>
-          <option value="djf">Dec – Feb</option>
-          <option value="mam">Mar – May</option>
-          <option value="jja">Jun – Aug</option>
-          <option value="son">Sep – Nov</option>
-        </select>
-      </label>
-      <p id="wind-readout" class="stats"></p>
-    </details>
-    <details class="section tone-layers">
-      <summary>Layers</summary>
-      <label><input type="checkbox" data-layer="sun"> Sun path &amp; shadows</label>
-      <label><input type="checkbox" data-layer="model" checked> Model</label>
-      <label><input type="checkbox" data-layer="roads" checked> Roads</label>
-      <label><input type="checkbox" data-layer="paths" checked> Pedestrian paths</label>
-      <label><input type="checkbox" data-layer="green" checked> Green &amp; water</label>
-      <label><input type="checkbox" data-layer="buildings" checked> Buildings</label>
-    </details>
-    <label class="toggle"><input type="checkbox" id="orbit"> Slow orbit</label>
-    <p class="credit">Map data &copy; OpenStreetMap contributors</p>
-  </aside>
-
-  <!-- Floor plans: shown once the wind tunnels and the circulation are done -->
-  <aside id="floorplans" class="hidden" aria-label="Floor plans">
-    <div class="floorplan-top">
-      <h2>Floor plans</h2>
-      <button type="button" id="floorplan-toggle" aria-expanded="true">Hide ▸</button>
-    </div>
-    <div class="floorplan-body">
-      <div id="floorplan-deck" tabindex="0" aria-label="Deck of floor plans: scroll or use the arrow keys"></div>
-      <nav class="floorplan-nav" aria-label="Levels">
-        <button type="button" id="floorplan-up" aria-label="Floor above">▲</button>
-        <div id="floorplan-levels"></div>
-        <button type="button" id="floorplan-down" aria-label="Floor below">▼</button>
-      </nav>
-    </div>
-    <ul class="floorplan-key">
-      <li><i class="k-wall"></i>Wall</li>
-      <li><i class="k-tunnel"></i>Wind tunnel</li>
-      <li><i class="k-hall"></i>Hallway</li>
-      <li><i class="k-cut"></i>Cut off</li>
-      <li><i class="k-stair"></i>Stair</li>
-      <li><i class="k-lift"></i>Lift</li>
-    </ul>
-  </aside>
-
-  <div id="dropzone" class="hidden">Drop a .3dm file to place it on the pin</div>
-
-  <!-- Render view (src/render/): covers the working view -->
   <section id="render-view" class="hidden" aria-label="Render view">
     <div class="render-bar">
       <div class="render-modes" role="group" aria-label="What to show">
@@ -220,6 +290,6 @@
     </div>
   </section>
 
-  <script type="module" src="src/main.js"></script>
+  <script type="module" src="src/main.js?v=33"></script>
 </body>
 </html>

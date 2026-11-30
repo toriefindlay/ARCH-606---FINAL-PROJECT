@@ -1,7 +1,7 @@
 // CONTROLLER (exterior erosion): the controls in the side panel.
 // `el` is the empty #exterior-panel container in index.html. Call notifyCutsChanged() from
 // erosion/combine.js after any control changes the cuts, and registerPersist() to save settings.
-import { coolingGradient, COOLING_RAMP, COOLING_MAX, COOLED_AT } from "./coolingView.js";
+import { coolingGradient, COOLING_RAMP, COOLING_MAX, COOLED_AT } from "./coolingView.js?v=16";
 
 // Read each frame by index.js.
 export const settings = { playing: true, erodeTunnels: false, tunnelVolume: 40, tunnelStack: 10, tunnelWind: -1, tunnelMulti: false, xray: false, showTunnels: true, showCirculation: false, showAccessible: true, showCutoff: true, coolingData: false, windParticles: false, particleWind: -2, particleSpeed: 0.5 };
@@ -25,9 +25,9 @@ export function mountPanel(el, hooks = {}) {
     <label title="The hallways the tunnels cut off from every exit: there is room for them, but no stair reaches them (grey-blue)." style="margin-left:36px"><input type="checkbox" id="show-cutoff"> Cut off (grey-blue)</label>
     <label title="Needs X-ray. Inside the faint mass, every storey gets a floor plan shaded by how well the wind tunnels cool that part of the floor." style="margin-left:18px"><input type="checkbox" id="cooling-data"> Cooling data (shade the floors by cooling)</label>
     <div id="cool-legend" style="display:none;margin:4px 0 8px 18px">
-      <div style="height:22px;border-radius:4px;border:1px solid #bbb;background:${coolingGradient()}"></div>
-      <div style="position:relative;height:20px;font-size:11px;color:#555">${COOLING_RAMP.map(([p]) => `<span style="position:absolute;left:${(100 * p) / COOLING_MAX}%;transform:translateX(${p === 0 ? "0" : p === COOLING_MAX ? "-100%" : "-50%"})">${p}${p === COOLING_MAX ? "%+" : "%"}</span>`).join("")}</div>
-      <div style="font-size:11px;color:#555;line-height:1.35">Cooling just above the floor: 100% = as much as right beside a tunnel carrying the open wind, fading to 0% three metres away. <b>${COOLED_AT}% and above counts as fully cooled; less counts in proportion.</b> Red: little or none; blue: fully cooled. (The colour scale stops at ${COOLING_MAX}%: anything above is the darkest blue.)</div>
+      <div style="height:22px;border:1px solid #181818;background:${coolingGradient()}"></div>
+      <div style="position:relative;height:20px;font-size:11px;color:#626262">${COOLING_RAMP.map(([p]) => `<span style="position:absolute;left:${(100 * p) / COOLING_MAX}%;transform:translateX(${p === 0 ? "0" : p === COOLING_MAX ? "-100%" : "-50%"})">${p}${p === COOLING_MAX ? "%+" : "%"}</span>`).join("")}</div>
+      <div style="font-size:11px;color:#626262;line-height:1.35">Cooling just above the floor: 100% = as much as right beside a tunnel carrying the open wind, fading to 0% three metres away. <b>${COOLED_AT}% and above counts as fully cooled; less counts in proportion.</b> Red: little or none; blue: fully cooled. (The colour scale stops at ${COOLING_MAX}%: anything above is the darkest blue.)</div>
     </div>
     <p id="tunnel-note" class="hint" style="margin:0 0 6px"></p>
     <details id="floor-data" open style="margin:0 0 8px">
@@ -115,7 +115,7 @@ export function setFloorRows(rows) {
     let el = floorRows.get(r.b);
     if (!el) {
       const details = document.createElement("details"), summary = document.createElement("summary"), body = document.createElement("table");
-      details.style.cssText = "border-bottom:1px solid #d6cfc3;padding:3px 0";
+      details.style.cssText = "border-bottom:1px solid #181818;padding:3px 0";
       summary.style.cssText = "cursor:pointer;font-size:12px;line-height:1.35";
       body.style.cssText = "width:100%;font-size:11.5px;border-collapse:collapse;margin:4px 0 2px";
       details.append(summary, body);
@@ -130,7 +130,7 @@ export function setFloorRows(rows) {
       el.body.replaceChildren(...r.fields.map(([label]) => {
         const tr = document.createElement("tr"), th = document.createElement("th"), td = document.createElement("td");
         th.textContent = label;
-        th.style.cssText = "text-align:left;vertical-align:top;font-weight:600;padding:2px 6px 2px 0;white-space:nowrap;color:#555";
+        th.style.cssText = "text-align:left;vertical-align:top;font-weight:600;padding:2px 6px 2px 0;white-space:nowrap;color:#626262";
         td.style.cssText = "padding:2px 0;vertical-align:top";
         tr.append(th, td);
         return tr;

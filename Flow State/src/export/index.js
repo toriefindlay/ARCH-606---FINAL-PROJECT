@@ -2,15 +2,15 @@
 // its own in a .3dm file (rhinoFile.js): the massing, the wind tunnels, the people's circulation that is connected to an
 // entrance, and the facade. A part that does not exist (yet) is left out, and the line under the button says why.
 import * as THREE from "three";
-import { $ } from "../core/dom.js";
-import { on } from "../core/events.js";
-import { getMassInfo, hasRoundedMass } from "../mass/model3dm.js";
-import { getFinishedTunnels, getShownMeshes } from "../erosion/exterior/index.js";
-import { settings as exteriorSettings } from "../erosion/exterior/panel.js";
-import { getCirculationPlan } from "../erosion/circulation/index.js";
-import { createCirculationView } from "../erosion/circulation/view.js";
-import { getFacade } from "../facades/index.js";
-import { write3dm } from "./rhinoFile.js";
+import { $ } from "../core/dom.js?v=16";
+import { on } from "../core/events.js?v=16";
+import { getMassInfo, hasRoundedMass } from "../mass/model3dm.js?v=21";
+import { getFinishedTunnels, getShownMeshes } from "../erosion/exterior/index.js?v=21";
+import { settings as exteriorSettings } from "../erosion/exterior/panel.js?v=16";
+import { getCirculationPlan } from "../erosion/circulation/index.js?v=21";
+import { createCirculationView } from "../erosion/circulation/view.js?v=16";
+import { getFacade } from "../facades/index.js?v=23";
+import { write3dm } from "./rhinoFile.js?v=16";
 
 const setStatus = (text) => ($("export-status").textContent = text);
 

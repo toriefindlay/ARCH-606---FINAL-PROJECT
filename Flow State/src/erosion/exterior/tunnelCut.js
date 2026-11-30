@@ -1,8 +1,8 @@
 // The wind tunnels as a cut for the shared erosion pipeline (see erosion/contract.js): the volume of the tunnels, as a signed
 // distance (negative inside). Handed to rules.js. No scene or DOM code beyond the Box3.
 import * as THREE from "three";
-import { createCut } from "../contract.js";
-import { distance3d } from "./distance.js";
+import { createCut } from "../contract.js?v=16";
+import { distance3d } from "./distance.js?v=16";
 
 const INF = 1e20;
 

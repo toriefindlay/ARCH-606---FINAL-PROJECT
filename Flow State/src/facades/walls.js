@@ -5,7 +5,7 @@
 // every point. A panel is designed flat, in (u along the wall, y up, d out from the wall), and each of its corners is then set
 // on the surface found there, so panels sit on flat, stepped and curved walls alike.
 
-import { shapeOpenings, shapeWeb } from "./openings.js";
+import { shapeOpenings, shapeWeb } from "./openings.js?v=16";
 
 const CELL = 0.3; // m: the grid on each side
 const MAX_CELLS = 120000; // per side (made coarser above that)

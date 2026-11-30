@@ -4,7 +4,7 @@
 // Cooling is the solver's cooling (tunnels.js coolingMap): 1 = as much cooling as right beside a tunnel carrying the open wind's speed,
 // fading to nothing 3 m away. Shown as a percentage on a 0 to 50% colour scale (COOLING_MAX; anything above is the darkest blue).
 import * as THREE from "three";
-import { STOREY, NEAR } from "./tunnels.js";
+import { STOREY, NEAR } from "./tunnels.js?v=16";
 
 const CHEST = 0.6; // metres above the floor that the plan is drawn at
 

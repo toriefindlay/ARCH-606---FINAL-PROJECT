@@ -1,24 +1,24 @@
 import * as THREE from "three";
-import { createSolid, meshTriangles } from "../../core/solid.js";
-import { $ } from "../../core/dom.js";
-import { on } from "../../core/events.js";
-import { state, layers } from "../../core/state.js";
-import { onFrame } from "../../view/scene.js";
-import { getMassInfo, getMassFrames, hasRoundedMass } from "../../mass/model3dm.js";
-import { registerPersist } from "../../core/persist.js";
-import { registerCutProvider, collectCuts, notifyCutsChanged } from "../combine.js";
-import { provideCuts } from "./rules.js";
-import { createForm } from "./form.js";
-import { createTunnels, REACH } from "./tunnels.js";
-import { createVoxelMass } from "./voxelFlow.js";
-import { setActiveTunnels } from "./tunnelCut.js";
-import { renderPreview, patchMass, createTunnelView, setXray, setRounded } from "./view.js";
-import { mountPanel, settings, syncControls, setTunnelNote, setFloorRows, setWindOptions, setParticleNote, setParticleWindOptions } from "./panel.js";
-import { createWindParticles } from "./windParticles.js";
-import { createCoolingView } from "./coolingView.js";
-import { getSpaces, spacesSignature } from "../interior/spaces.js";
-import { getWind, getWarmWind, getWarmPeriods, requestWind, downwind } from "../../site/wind.js";
-import { cityHeights } from "../../site/windFlow.js";
+import { createSolid, meshTriangles } from "../../core/solid.js?v=16";
+import { $ } from "../../core/dom.js?v=16";
+import { on } from "../../core/events.js?v=16";
+import { state, layers } from "../../core/state.js?v=16";
+import { onFrame } from "../../view/scene.js?v=19";
+import { getMassInfo, getMassFrames, hasRoundedMass } from "../../mass/model3dm.js?v=21";
+import { registerPersist } from "../../core/persist.js?v=16";
+import { registerCutProvider, collectCuts, notifyCutsChanged } from "../combine.js?v=21";
+import { provideCuts } from "./rules.js?v=16";
+import { createForm } from "./form.js?v=16";
+import { createTunnels, REACH } from "./tunnels.js?v=16";
+import { createVoxelMass } from "./voxelFlow.js?v=16";
+import { setActiveTunnels } from "./tunnelCut.js?v=16";
+import { renderPreview, patchMass, createTunnelView, setXray, setRounded } from "./view.js?v=20";
+import { mountPanel, settings, syncControls, setTunnelNote, setFloorRows, setWindOptions, setParticleNote, setParticleWindOptions } from "./panel.js?v=16";
+import { createWindParticles } from "./windParticles.js?v=21";
+import { createCoolingView } from "./coolingView.js?v=16";
+import { getSpaces, spacesSignature } from "../interior/spaces.js?v=16";
+import { getWind, getWarmWind, getWarmPeriods, requestWind, downwind } from "../../site/wind.js?v=21";
+import { cityHeights } from "../../site/windFlow.js?v=16";
 
 const RESCAN_DELAY = 350; // ms after the mass stops moving before it is analysed again
 

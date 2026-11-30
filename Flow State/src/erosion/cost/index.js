@@ -5,19 +5,19 @@
 // The hourly estimate needs the airflow for every wind, not only the one the tunnels were grown for: once the tunnels are finished, the potential flow is
 // solved on their voxels for 8 wind directions in turn (in the background, a few seconds each), and every tube's air speed, the air each floor feels and
 // the pressure on every opening are read for each. That is done again only when the tunnels change.
-import { $ } from "../../core/dom.js";
-import { state } from "../../core/state.js";
-import { on } from "../../core/events.js";
-import { registerPersist } from "../../core/persist.js";
-import { onFrame } from "../../view/scene.js";
-import { getFinishedTunnels } from "../exterior/index.js";
-import { STOREY, REACH } from "../exterior/tunnels.js";
-import { solveFlow } from "../exterior/voxelFlow.js";
-import { requestWind, getCoolingHours, getHourlyWeather, downwind } from "../../site/wind.js";
-import { compass } from "../../site/sun.js";
-import { regionOf, estimate, ASSUMPTIONS } from "./rules.js";
-import { HOURLY, ENVELOPE, HOUR_COLUMNS, terrainOf, heightFactor, windAirflow, stackPaths, stackFlow, envelopeOf, simulateYear } from "./hourly.js";
-import { mountPanel, settings, show, syncCalib } from "./panel.js";
+import { $ } from "../../core/dom.js?v=16";
+import { state } from "../../core/state.js?v=16";
+import { on } from "../../core/events.js?v=16";
+import { registerPersist } from "../../core/persist.js?v=16";
+import { onFrame } from "../../view/scene.js?v=19";
+import { getFinishedTunnels } from "../exterior/index.js?v=21";
+import { STOREY, REACH } from "../exterior/tunnels.js?v=16";
+import { solveFlow } from "../exterior/voxelFlow.js?v=16";
+import { requestWind, getCoolingHours, getHourlyWeather, downwind } from "../../site/wind.js?v=21";
+import { compass } from "../../site/sun.js?v=19";
+import { regionOf, estimate, ASSUMPTIONS } from "./rules.js?v=16";
+import { HOURLY, ENVELOPE, HOUR_COLUMNS, terrainOf, heightFactor, windAirflow, stackPaths, stackFlow, envelopeOf, simulateYear } from "./hourly.js?v=16";
+import { mountPanel, settings, show, syncCalib } from "./panel.js?v=16";
 
 const DIRS = [0, 45, 90, 135, 180, 225, 270, 315]; // the winds solved for, by the direction they come from
 const COVER_RADIUS = 150; // m round the pin within which the map's buildings set the terrain (how much they slow the wind)

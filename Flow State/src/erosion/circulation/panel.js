@@ -1,6 +1,6 @@
 // CONTROLLER (circulation): the controls in the side panel. `el` is the empty #circulation-panel container in index.html.
 // The hallways and cores are planned once the wind tunnels are finished (see index.js); a control that changes the plan makes it again.
-import { registerPersist } from "../../core/persist.js";
+import { registerPersist } from "../../core/persist.js?v=16";
 
 export const settings = { enabled: false, mode: "scattered", width: 2.0, serve: 10, cores: 0, loops: 3, lift: false, fill: true, extraCores: 0, setback: 0.5 };
 

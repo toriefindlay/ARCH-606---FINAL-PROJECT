@@ -1,5 +1,5 @@
-import { generate } from "../pipeline.js";
-import { $ } from "../core/dom.js";
+import { generate } from "../pipeline.js?v=21";
+import { $ } from "../core/dom.js?v=16";
 
 // The start screen: coordinates in, site out.
 

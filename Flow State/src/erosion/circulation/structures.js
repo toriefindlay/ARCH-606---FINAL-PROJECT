@@ -5,7 +5,7 @@
 // be worth having. Planned together, the buildings would compete for all of these, and some would be left with few stairs or
 // none. So the footprint is split into its separate pieces (massings that touch are one building), each is planned as if it
 // stood alone, and the plans are put side by side. A single building is planned exactly as rules.js does it.
-import { planCirculation } from "./rules.js";
+import { planCirculation } from "./rules.js?v=16";
 
 const CELL = 0.5; // m: the grid the footprint is split on
 const MAX_CELLS = 1000000; // (made coarser above this)

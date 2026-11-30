@@ -5,8 +5,8 @@
 // keep the wind tunnels out (the exterior erosion reads getSpaces() and grows its tunnels round them, see exterior/tunnels.js).
 //
 // Events: "spaces:changed" (the list or a sphere changed), "spaces:selected" ({id}), "spaces:mode" ({mode}).
-import { emit } from "../../core/events.js";
-import { registerPersist } from "../../core/persist.js";
+import { emit } from "../../core/events.js?v=16";
+import { registerPersist } from "../../core/persist.js?v=16";
 
 export const SPACE_KINDS = {
   cold: { label: "Cold space", colour: 0x3f8fd6 },

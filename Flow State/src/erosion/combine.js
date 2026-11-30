@@ -1,8 +1,8 @@
-import { state } from "../core/state.js";
-import { emit } from "../core/events.js";
-import { getMassInfo } from "../mass/model3dm.js";
-import { getWind } from "../site/wind.js";
-import { SOURCES } from "./contract.js";
+import { state } from "../core/state.js?v=16";
+import { emit } from "../core/events.js?v=16";
+import { getMassInfo } from "../mass/model3dm.js?v=21";
+import { getWind } from "../site/wind.js?v=21";
+import { SOURCES } from "./contract.js?v=16";
 
 // Gathers cuts from the exterior and interior modules. Each module registers one provider:
 //

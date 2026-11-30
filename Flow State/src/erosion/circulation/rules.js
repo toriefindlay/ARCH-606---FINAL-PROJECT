@@ -27,7 +27,7 @@
 //  6. What is reachable from an entrance (through the links) is counted, and what is not is reported.
 // With `fill`, once the first stairs are cut into the floors (before step 5), more are added to join what they leave cut off ("joining what is cut off"
 // below), and every piece the floors are then in gets an exit or a start of its own.
-import { rerouteGraph } from "./reroute.js";
+import { rerouteGraph } from "./reroute.js?v=16";
 
 const SQRT2 = Math.SQRT2;
 

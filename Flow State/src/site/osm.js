@@ -1,4 +1,4 @@
-import { cacheGet, cachePut, CACHE_TTL } from "../core/storage.js";
+import { cacheGet, cachePut, CACHE_TTL } from "../core/storage.js?v=16";
 
 const OVERPASS = [
   "https://overpass-api.de/api/interpreter",

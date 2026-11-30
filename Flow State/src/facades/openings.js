@@ -7,8 +7,8 @@
 // (The cubic, fins and hexagonal facades leave the openings their own shape.)
 //
 // A shape is worked out on its wall, in (u along it, y up) as in walls.js. Every one holds at least the tunnel itself.
-import { STOREY } from "../erosion/exterior/tunnels.js";
-import { hash } from "./noise.js";
+import { STOREY } from "../erosion/exterior/tunnels.js?v=16";
+import { hash } from "./noise.js?v=16";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const CLEAR = 0.3; // m: kept between a tunnel and the edge of its opening, at the least
