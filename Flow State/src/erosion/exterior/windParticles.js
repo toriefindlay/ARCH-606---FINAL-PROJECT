@@ -1,8 +1,10 @@
 // VIEW (exterior erosion): a sparse set of arrows for the wind, drifting through and round the finished wind tunnels,
 // or, while there are none, round and between the massings as placed (then the extra streams run through the gaps between them).
 //
-// The particles follow the real airflow of the tunnels (voxelFlow.js: a velocity in every open voxel, relative to the wind far
-// away), so they enter the openings, speed up inside the tunnels and part round the outside of the mass. The flow is solved
+// The particles follow the airflow of the tunnels (voxelFlow.js: a velocity in every open voxel, relative to the wind far
+// away), so they enter the openings, speed up inside the tunnels and part round the outside of the mass. The voxel grid is
+// coarser than the tubes, and a bore that does not reach the outside air is opened on a copy of that grid for the particles
+// only: the tunnels' own voxels, and the cooling solved from them, are left as they are. The flow is solved
 // for the wind of the chosen time of year (its direction; its mean speed scales the particles). Changing the time of year
 // solves the flow for the new wind in the background and then fades the old field into the new one, so the particles bend
 // round smoothly instead of jumping. Every particle is still stepped. Only a stable subset is drawn, as a small arrow
@@ -11,7 +13,7 @@
 // Smoothness comes from: a gentle blur of the voxel velocities, trilinear sampling, midpoint (RK2) steps, and a fade in/out at
 // birth and death. Everything is in world metres, in the same frame as the tunnels (it is added under layers.model).
 import * as THREE from "three";
-import { solveFlow, tick, MASS } from "./voxelFlow.js?v=16";
+import { solveFlow, tick, AIR, MASS } from "./voxelFlow.js?v=16";
 import { downwind } from "../../site/wind.js?v=23";
 import { camera, renderer } from "../../view/scene.js?v=20";
 
@@ -20,15 +22,16 @@ const SURROUND_COUNT = 18000; // more particles, spread evenly over the open win
 const COUNT = STREAM_COUNT + SURROUND_COUNT;
 // how far past the outermost massing the surrounding particles reach on each side: this part of the massings' overall width, within these (metres)
 const SURROUND_PART = 0.35, SURROUND_MIN = 18, SURROUND_MAX = 32;
-const TUNNEL_SHARE = 0.85; // the part of the particles started in the tunnel air (and traced back upwind), the rest are open wind
+const MOUTH_SHARE = 0.55; // of the stream particles: released upstream of a windward opening, so the through-flow can be read
+const TUBE_SHARE = 0.25; // of the stream particles: started in the passage air and traced back upwind (the rest are open wind aimed at the mass)
 const GAP_SHARE = 0.5; // the same for the air in the gaps, while there are no tunnels
 const GAP_REACH = 30; // metres: air with mass this near on two opposite sides is in a gap
 const PRIME_STEPS = 6; // steps used to place a particle mid-flow on the first frame (the motion this produces stays as it was)
 const PRIME_DT = 0.07;
 const FADE_IN = 0.8, FADE_OUT = 1.2; // seconds
 const BLEND_SECONDS = 1.6; // how long the old season's flow takes to turn into the new one
-// Drawn arrows: about a tenth of the simulated particles, and never more than this many. The same indices every frame.
-const SHOW_CAP = 400;
+// Drawn arrows: the same indices every frame, so a faster playback does not thin them out. Three times the old cap of 400.
+const SHOW_CAP = 1200;
 const SHOW_COUNT = Math.min(SHOW_CAP, Math.round(COUNT * 0.1));
 const SHOW_STRIDE = Math.floor(COUNT / SHOW_COUNT);
 const STILL = 0.03; // below this share of the open wind the air is treated as still (no arrow, no invented direction)
@@ -225,6 +228,69 @@ function sample(vox, f, x, y, z, out) {
   return true;
 }
 
+// The drawn tunnels are the network's tubes. The voxel grid the cooling solve uses is coarser than those tubes, so a bore
+// often never reaches the outside air: the flood stops at a solid cell and the potential flow goes round the mass. This
+// marks, on a copy of the cells, every voxel the tube actually passes through (and every cell whose centre lies inside the
+// tube). The roof layer and the ground layer stay solid, and so does every neighbouring building. Nothing here writes
+// the tunnels' own voxels, so the cooling solve is unchanged.
+function markPassages(vox, cells, edges) {
+  const { nx, nz, ny, c, x0, z0, yc } = vox, nxz = nx * nz, placed = vox.cells;
+  let added = 0;
+  const openCell = (k) => {
+    if (k < 0 || cells[k] !== MASS) return;
+    const l = (k / nxz) | 0;
+    if (l <= 0 || l + 1 >= ny || placed[k + nxz] !== MASS) return; // ground and roof stay closed
+    cells[k] = AIR;
+    added++;
+  };
+  for (const e of edges) {
+    const r = e.r;
+    if (!(r > 0.05) || !e.a || !e.b) continue;
+    const ax = e.a.x, ay = e.a.y, az = e.a.z, bx = e.b.x, by = e.b.y, bz = e.b.z;
+    const sx = bx - ax, sy = by - ay, sz = bz - az, len = Math.hypot(sx, sy, sz);
+    if (len < 1e-3) continue;
+    const n = Math.max(1, Math.ceil(len / (c * 0.45)));
+    for (let i = 0; i <= n; i++) {
+      const u = i / n;
+      openCell(vox.at(ax + sx * u, ay + sy * u, az + sz * u));
+    }
+    const i0 = Math.floor((Math.min(ax, bx) - r - x0) / c), i1 = Math.floor((Math.max(ax, bx) + r - x0) / c);
+    const j0 = Math.floor((Math.min(az, bz) - r - z0) / c), j1 = Math.floor((Math.max(az, bz) + r - z0) / c);
+    const l0 = vox.layerAt(Math.max(0, Math.min(ay, by) - r)), l1 = vox.layerAt(Math.max(ay, by) + r);
+    if (l0 < 0) continue;
+    const len2 = len * len, lhi = l1 < 0 ? ny - 1 : l1;
+    for (let l = Math.max(1, l0); l <= lhi; l++) {
+      const y = yc[l];
+      for (let j = Math.max(0, j0); j <= Math.min(nz - 1, j1); j++) {
+        const z = z0 + (j + 0.5) * c;
+        for (let i = Math.max(0, i0); i <= Math.min(nx - 1, i1); i++) {
+          const x = x0 + (i + 0.5) * c;
+          const u = Math.max(0, Math.min(1, ((x - ax) * sx + (y - ay) * sy + (z - az) * sz) / len2));
+          if (Math.hypot(x - (ax + sx * u), y - (ay + sy * u), z - (az + sz * u)) <= r) openCell((l * nz + j) * nx + i);
+        }
+      }
+    }
+  }
+  return added;
+}
+
+// A copy of the voxel grid whose passages are open, or null when the tunnels' own cells already contain every tube.
+// solveFlow only reads `cells`, so the copy never changes the grid the cooling numbers come from.
+function passageVox(t) {
+  if (t.uncarved || !t.network) return null;
+  const edges = t.network().edges;
+  if (!edges?.length) return null;
+  const cells = new Uint8Array(t.vox.cells);
+  return markPassages(t.vox, cells, edges) ? { ...t.vox, cells } : null;
+}
+
+// Openings the wind blows into: the outward normal points against the downwind direction. Weighted later by area.
+function windwardMouths(t, dir) {
+  const list = t.openings?.() ?? [], [ux, uz] = dir, mouths = [];
+  for (const o of list) if (o.r > 0.05 && o.nx * ux + o.nz * uz < -0.15) mouths.push(o);
+  return mouths;
+}
+
 export function createWindParticles() {
   const px = new Float32Array(COUNT), py = new Float32Array(COUNT), pz = new Float32Array(COUNT);
   const age = new Float32Array(COUNT), life = new Float32Array(COUNT);
@@ -319,10 +385,18 @@ export function createWindParticles() {
     busy = true;
     const mine = token, alive = () => mine === token;
     try {
-      const flow = t.flow && !t.stale?.(dir) ? t.flow : await solveFlow(t.vox, { dir });
+      // The stored solve is the one the cooling uses. Where its voxels leave a tube sealed, solve again on a copy
+      // that opens those tubes, and keep that result for the particles only.
+      const stored = t.flow && !t.stale?.(dir) ? t.flow : null;
+      const opened = passageVox(t);
+      const flow = opened ? await solveFlow(opened, { dir, previous: stored }) : stored || await solveFlow(t.vox, { dir });
       if (!alive() || !flow) return;
       const field = await buildField(t.vox, flow, alive);
-      if (field && alive()) { (t.uncarved ? addGapCells : addTunnelCells)(t, field); cache.set(key, field); }
+      if (field && alive()) {
+        (t.uncarved ? addGapCells : addTunnelCells)(t, field);
+        field.mouths = t.uncarved ? [] : windwardMouths(t, field.dir);
+        cache.set(key, field);
+      }
     } catch (e) {
       console.error("Wind particles: the airflow could not be solved:", e);
       if (alive()) cache.set(key, null); // do not retry until something changes
@@ -334,6 +408,46 @@ export function createWindParticles() {
   // A particle born in the tunnel air (more where the tunnels carry more) and traced back upwind along the flow, so that a dense
   // stream runs in through the opening and out of the far side.
   const bt = [0, 0, 0];
+  const inAir = (vox, x, y, z) => {
+    const k = vox.at(x, y, z);
+    if (k < 0) return false;
+    if (fieldB?.open[k]) return true;
+    return blend < 1 && !!fieldA?.open[k];
+  };
+  // Released in the incoming air in front of a windward opening, spread across that opening's disk and height,
+  // then traced a short way further upwind. The flow carries it in; it is not moved to the exit.
+  const mouthSeed = (i, t, pathSpeed, R) => {
+    const mouths = fieldB.mouths;
+    if (!mouths?.length) return false;
+    const { vox } = t, { c } = vox;
+    let area = 0;
+    for (const o of mouths) area += o.r * o.r;
+    let pick = Math.random() * area, mouth = mouths[0];
+    for (const o of mouths) { pick -= o.r * o.r; if (pick <= 0) { mouth = o; break; } }
+    const ang = Math.random() * Math.PI * 2, rad = mouth.r * Math.sqrt(Math.random()) * 0.85;
+    const tx = -mouth.nz, tz = mouth.nx;
+    let x = mouth.x + mouth.nx * (1.4 + Math.random() * 9) + tx * Math.cos(ang) * rad;
+    let y = Math.max(0.4, mouth.y + Math.sin(ang) * rad);
+    let z = mouth.z + mouth.nz * (1.4 + Math.random() * 9) + tz * Math.cos(ang) * rad;
+    if (!inAir(vox, x, y, z)) {
+      x = mouth.x + mouth.nx * 2; y = Math.max(0.4, mouth.y); z = mouth.z + mouth.nz * 2;
+      if (!inAir(vox, x, y, z)) return false;
+    }
+    const step = 0.6 * c;
+    let back = 0;
+    for (let n = 0; n < 36 && back < 16; n++) {
+      if (!velocity(vox, x, y, z, bt)) break;
+      const m = Math.hypot(bt[0], bt[1], bt[2]);
+      if (m < 1e-6) break;
+      const ex = x - (bt[0] / m) * step, ey = Math.max(0.4, y - (bt[1] / m) * step), ez = z - (bt[2] / m) * step;
+      if (!inAir(vox, ex, ey, ez)) break;
+      x = ex; y = ey; z = ez; back += step;
+    }
+    px[i] = x; py[i] = y; pz[i] = z;
+    life[i] = clamp((1.6 * (back + 2 * R + 28)) / Math.max(pathSpeed, 0.1), 6, 70) * (0.85 + Math.random() * 0.3);
+    age[i] = 0;
+    return true;
+  };
   const tunnelSeed = (i, t, pathSpeed, R) => {
     const f = fieldB, { vox } = t, { nx, nz, c, x0, z0, ye, dz } = vox, nxz = nx * nz;
     if (!f?.cells?.length) return false;
@@ -347,7 +461,7 @@ export function createWindParticles() {
       const m = Math.hypot(bt[0], bt[1], bt[2]);
       if (m < 1e-6) break;
       const ex = x - (bt[0] / m) * step, ey = y - (bt[1] / m) * step, ez = z - (bt[2] / m) * step;
-      if (!velocity(vox, ex, ey, ez, bt)) break;
+      if (!inAir(vox, ex, ey, ez)) break;
       x = ex; y = ey; z = ez; back += step;
     }
     px[i] = x; py[i] = y; pz[i] = z;
@@ -367,7 +481,7 @@ export function createWindParticles() {
     for (let attempt = 0; attempt < 12; attempt++) {
       const a = (Math.random() * 2 - 1) * along, b = (Math.random() * 2 - 1) * across;
       const x = cx + ux * a - uz * b, z = cz + uz * a + ux * b, y = 0.3 + Math.random() * mb.top * 1.05;
-      if (!velocity(vox, x, y, z, bt)) continue; // (inside a massing or a building, or off the edge of the airflow's box)
+      if (!inAir(vox, x, y, z) || !velocity(vox, x, y, z, bt)) continue; // (inside a solid, or off the edge of the airflow's box)
       px[i] = x; py[i] = y; pz[i] = z;
       // a short life, so that they stay spread evenly instead of drifting off or being swept into lines
       life[i] = clamp(margin / Math.max(pathSpeed, 0.1), 5, 14) * (0.7 + Math.random() * 0.6);
@@ -384,14 +498,15 @@ export function createWindParticles() {
     const cx = (mb.x0 + mb.x1) / 2, cz = (mb.z0 + mb.z1) / 2, R = Math.hypot(mb.x1 - mb.x0, mb.z1 - mb.z0) / 2;
     const [ux, uz] = dir, hMax = mb.top * 1.05;
     const reach = R * 1.5 + 12;
-    if (Math.random() < (t.uncarved ? GAP_SHARE : TUNNEL_SHARE) && tunnelSeed(i, t, pathSpeed, R)) return;
+    const roll = Math.random();
+    if (!t.uncarved && roll < MOUTH_SHARE && mouthSeed(i, t, pathSpeed, R)) return;
+    if (roll < (t.uncarved ? GAP_SHARE : MOUTH_SHARE + TUBE_SHARE) && tunnelSeed(i, t, pathSpeed, R)) return;
     // The stream is aimed at the mass: as wide as the mass looks from upwind, and as high as it is, so most particles meet the tunnels.
     const half = (Math.abs(uz) * (mb.x1 - mb.x0) + Math.abs(ux) * (mb.z1 - mb.z0)) / 2 * 1.05 + 3;
     for (let attempt = 0; attempt < 12; attempt++) {
       const a = -reach + Math.random() * 4, b = (Math.random() * 2 - 1) * half;
       const x = cx + ux * a - uz * b, z = cz + uz * a + ux * b, y = 0.3 + Math.random() * hMax;
-      const k = vox.at(x, y, z);
-      if (k < 0) continue;
+      if (!inAir(vox, x, y, z)) continue;
       px[i] = x; py[i] = y; pz[i] = z;
       life[i] = clamp((1.7 * (2 * reach)) / Math.max(pathSpeed, 0.1), 5, 45) * (0.7 + Math.random() * 0.6);
       age[i] = 0;
@@ -412,17 +527,28 @@ export function createWindParticles() {
     return true;
   };
 
-  // Carries particle i on by `seconds` without drawing it, in steps of at most a voxel. False if it leaves the open air.
+  // One RK2 step that stays in open air. Null if the step would enter a solid or leave the grid: the midpoint is tested
+  // as well as the end, and the step itself is kept shorter than a voxel, so a fast particle cannot skip a wall
+  // or jump over an opening.
+  const stepAt = (vox, x, y, z, h) => {
+    if (!velocity(vox, x, y, z, tmp)) return null;
+    const a0 = tmp[0], a1 = tmp[1], a2 = tmp[2];
+    if (!velocity(vox, x + a0 * h * 0.5, y + a1 * h * 0.5, z + a2 * h * 0.5, tmp)) return null;
+    const nx = x + tmp[0] * h, ny = Math.max(0.05, y + tmp[1] * h), nz = z + tmp[2] * h;
+    if (!inAir(vox, nx, ny, nz)) return null;
+    return [nx, ny, nz, Math.hypot(tmp[0], tmp[1], tmp[2])];
+  };
+
+  // Carries particle i on by `seconds` without drawing it, in steps of at most half a voxel. False if it leaves the open air.
   const advance = (i, vox, seconds) => {
     let x = px[i], y = py[i], z = pz[i], left = seconds;
     while (left > 1e-6) {
       if (!velocity(vox, x, y, z, tmp)) return false;
-      const a0 = tmp[0], a1 = tmp[1], a2 = tmp[2], h = Math.min(left, vox.c / Math.max(Math.hypot(a0, a1, a2), 1e-3));
-      if (!velocity(vox, x + a0 * h * 0.5, y + a1 * h * 0.5, z + a2 * h * 0.5, tmp)) { tmp[0] = a0; tmp[1] = a1; tmp[2] = a2; }
-      const qx = x + tmp[0] * h, qy = Math.max(0.05, y + tmp[1] * h), qz = z + tmp[2] * h;
-      if (vox.at(qx, qy, qz) < 0) return false;
-      x = qx; y = qy; z = qz; left -= h;
-      speedNow[i] = Math.hypot(tmp[0], tmp[1], tmp[2]) / Math.max(1e-6, speedB);
+      const h = Math.min(left, (0.45 * vox.c) / Math.max(Math.hypot(tmp[0], tmp[1], tmp[2]), 1e-3));
+      const moved = stepAt(vox, x, y, z, h);
+      if (!moved) return false;
+      x = moved[0]; y = moved[1]; z = moved[2]; left -= h;
+      speedNow[i] = moved[3] / Math.max(1e-6, speedB);
     }
     px[i] = x; py[i] = y; pz[i] = z;
     return true;
@@ -489,22 +615,19 @@ export function createWindParticles() {
       const typical = speedB * 1.1;
       if (!seeded) { for (let i = 0; i < COUNT; i++) prime(i, t, sdir, typical); seeded = true; }
 
-      // Fewer, larger steps when the air is fast relative to a voxel (and a hard cap, so a slow frame cannot stall the page).
+      // Steps stay shorter than half a voxel even when the playback is fast, so a particle cannot skip an opening or cross a wall.
       const top = (fieldB.maxSpeed || 2) * Math.max(speedB, fieldA ? speedA : 0);
-      const steps = clamp(Math.ceil((top * dt) / (0.5 * vox.c)), 1, 4), h = dt / steps;
+      const steps = clamp(Math.ceil((top * dt) / (0.45 * vox.c)), 1, 16), h = dt / steps;
 
       for (let i = 0; i < COUNT; i++) {
         age[i] += dt;
         let x = px[i], y = py[i], z = pz[i], dead = age[i] >= life[i];
         if (!dead) {
           for (let s = 0; s < steps && !dead; s++) {
-            if (!velocity(vox, x, y, z, tmp)) { dead = true; break; }
-            const a0 = tmp[0], a1 = tmp[1], a2 = tmp[2];
-            if (!velocity(vox, x + a0 * h * 0.5, y + a1 * h * 0.5, z + a2 * h * 0.5, tmp)) { tmp[0] = a0; tmp[1] = a1; tmp[2] = a2; }
-            const nx = x + tmp[0] * h, nz = z + tmp[2] * h, ny = Math.max(0.05, y + tmp[1] * h);
-            if (vox.at(nx, ny, nz) < 0) { dead = true; break; }
-            x = nx; y = ny; z = nz;
-            speedNow[i] = Math.hypot(tmp[0], tmp[1], tmp[2]) / Math.max(1e-6, speedB);
+            const moved = stepAt(vox, x, y, z, h);
+            if (!moved) { dead = true; break; }
+            x = moved[0]; y = moved[1]; z = moved[2];
+            speedNow[i] = moved[3] / Math.max(1e-6, speedB);
           }
         }
         if (dead) { spawn(i, t, sdir, typical); x = px[i]; y = py[i]; z = pz[i]; speedNow[i] = 0; }
@@ -522,6 +645,8 @@ export function createWindParticles() {
       tailNow += dt;
       if (wantedKey !== shownScenario) { shownScenario = wantedKey; wipeTails(); }
       const referenceOk = Number(wind.mean) > 1e-3;
+      const fadePace = Math.max(pace, 0.5) / 0.5; // a faster playback fades over the same distance, not a longer invisible stretch
+      const fadeIn = FADE_IN / fadePace, fadeOut = FADE_OUT / fadePace;
       const jump = (Math.max(fieldB.maxSpeed || 1, 1) * Math.max(speedB, 0.1) * Math.max(TAIL_DT, dt)) * 12;
       const ar = arrowGeo.attributes.aRel.array, aOff = arrowGeo.attributes.aOffset.array;
       const shape = referenceOk ? ARROW : DOT;
@@ -539,7 +664,7 @@ export function createWindParticles() {
         const i = s * SHOW_STRIDE;
         const x = px[i], y = py[i], z = pz[i];
         const alive = age[i] < 1e8;
-        const fade = alive ? clamp(Math.min(age[i] / FADE_IN, (life[i] - age[i]) / FADE_OUT), 0, 1) : 0;
+        const fade = alive ? clamp(Math.min(age[i] / fadeIn, (life[i] - age[i]) / fadeOut), 0, 1) : 0;
         if (!alive || age[i] === 0) wipeOne(s); // a respawn, a wrap or a failed birth: do not join the old path
         let rel = 0, hx0 = 0, hy0 = 1, hz0 = 0, headA = 0;
         if (alive && referenceOk) {
